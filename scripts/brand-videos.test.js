@@ -238,6 +238,18 @@ test('the initial loader uses the embedded LG mark and one progress bar', () => 
   assert.match(html, /setTimeout\(finish,\d+\)/, 'a failed request must not lock the page');
 });
 
+test('the progress sweep keeps moving through the media deadline and finishes before fading', () => {
+  const html = readFileSync(join(__dirname, '../public/index.html'), 'utf8');
+  const deadlineMs = Number(html.match(/setTimeout\(finish,(\d+)\)/)[1]);
+  const sweepMs = Number(html.match(/animation:lg-flow ([\d.]+)s/)[1]) * 1000;
+  const finishMs = Number(html.match(/--fill-time:([\d.]+)s/)[1]) * 1000;
+  assert.ok(sweepMs > deadlineMs + finishMs, 'the background motion must outlast the slowest load');
+  const closing = html.match(/#lg-loader\.closing > \*\{([^}]+)\}/)[1];
+  assert.ok(closing.includes('var(--fill-time)'), 'fade only after the remaining track has closed');
+  const loaderScript = html.split('</dialog>')[1].split('</script>')[0];
+  assert.ok(!loaderScript.includes('--offset'), 'milestones must not restart the visible fill');
+});
+
 test('home uses a small PNG for the browser icon to avoid decoding the full source during startup', () => {
   const html = readFileSync(join(__dirname, '../public/index.html'), 'utf8');
   const icon = html.match(/<link rel="icon"[^>]*href="([^"]+)"/)[1];
