@@ -200,6 +200,7 @@ input,select,textarea{font-family:inherit;font-size:inherit}
 .burger.active span:nth-child(3){top:20px;transform:rotate(-45deg)}
 
 /* Keep the page in its final layout behind one opaque loading screen. */
+html:has(#lg-loader[open]){overflow:hidden;scrollbar-gutter:stable}
 #lg-loader{display:none}
 #lg-loader[open]{
   position:fixed;inset:0;z-index:11000;
