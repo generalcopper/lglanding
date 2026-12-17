@@ -57,6 +57,7 @@ function fixture({ reduced = false, hidden = false, observer = true } = {}) {
     }
   }
   const videos = [new Video(), new Video(500)];
+  document.dispatchEvent = event => document.emit(event.type);
   document.querySelectorAll = () => videos;
   document.querySelector = () => null;
   if (observer) {
@@ -66,7 +67,7 @@ function fixture({ reduced = false, hidden = false, observer = true } = {}) {
       send(video, ratio) { this.callback([{ target: video, isIntersecting: ratio > 0, intersectionRatio: ratio }]); }
     };
   }
-  const context = { window, document, Map, setTimeout, clearTimeout, requestAnimationFrame: fn => { fn(); return 1; } };
+  const context = { window, document, Map, Event, setTimeout, clearTimeout, cancelAnimationFrame() {}, requestAnimationFrame: fn => { fn(); return 1; } };
   if (observer) context.IntersectionObserver = class {
     constructor(callback) { io.callback = callback; return io; }
   };
@@ -176,38 +177,56 @@ test('waits for the initial rail and hash position before choosing video sources
   assert.equal(f.videos[1].plays, 1);
 });
 
-test('blends out the still only after a frame, and never resets it on resume', async () => {
+test('signals the home once after all initially visible video frames, without touching posters', async () => {
   const f = fixture();
-  const video = f.videos[0], frames = new Map(), classes = new Set();
-  let still, sequence = 0;
-  video.poster = 'https://www.lgtrading.it/clip.webp';
-  video.nextElementSibling = {
-    style: { setProperty(name, value) { if (name === '--still') still = value; } },
-    classList: { add(name) { classes.add(name); } }
-  };
-  video.requestVideoFrameCallback = fn => { frames.set(++sequence, fn); return sequence; };
-  video.cancelVideoFrameCallback = id => frames.delete(id);
-  video.policyBlocked = true;
+  const [active, side] = f.videos;
+  side.left = 0;
+  let ready = 0;
+  f.document.addEventListener('lg:cards-ready', () => ready++);
+  for (const video of [active, side]) {
+    video.poster = '/original.webp';
+    video.requestVideoFrameCallback = fn => { video.present = fn; return 1; };
+  }
   f.start(); await settle();
-  assert.equal(still, 'url("' + video.poster + '")');
-  assert.equal(frames.size, 0);
-  assert.equal(classes.size, 0);
-  f.gesture(); await settle();
-  assert.equal(frames.size, 1);
-  assert.equal(classes.size, 0, 'playing alone does not mean a frame was presented');
-  f.io.send(video, 0);
-  assert.equal(frames.size, 0, 'leaving the viewport cancels the pending frame');
-  video.policyBlocked = false;
-  f.io.send(video, 1); await settle();
-  assert.equal(frames.size, 1);
-  frames.get(sequence)();
-  frames.clear();
-  assert.ok(classes.has('has-frame'));
-  f.io.send(video, 0);
-  f.io.send(video, 1); await settle();
-  assert.equal(frames.size, 0);
-  assert.equal(video.loads, 1);
-  assert.ok(classes.has('has-frame'));
+  assert.equal(ready, 0, 'playing alone cannot dismiss the loader');
+  active.present();
+  assert.equal(ready, 0, 'the second visible card is still decoding');
+  side.present();
+  assert.equal(ready, 1);
+  f.io.send(active, 0);
+  f.io.send(active, 1); await settle();
+  assert.equal(ready, 1);
+  assert.equal(active.loads, 1);
+  assert.equal(active.poster, '/original.webp');
+});
+
+test('blocked, failed or offscreen clips cannot keep the loader open', async () => {
+  for (const mode of ['blocked', 'error', 'offscreen', 'reduced', 'hidden']) {
+    const f = fixture({ reduced: mode === 'reduced', hidden: mode === 'hidden' });
+    const video = f.videos[0];
+    let ready = 0, cancelled = false;
+    f.document.addEventListener('lg:cards-ready', () => ready++);
+    video.policyBlocked = mode === 'blocked';
+    video.requestVideoFrameCallback = () => 1;
+    video.cancelVideoFrameCallback = () => { cancelled = true; };
+    f.start(); await settle();
+    if (mode === 'error') video.emit('error');
+    if (mode === 'offscreen') f.io.send(video, 0);
+    if (mode === 'error' || mode === 'offscreen') assert.ok(cancelled);
+    assert.equal(ready, 1, mode);
+  }
+});
+
+test('the initial loader uses the original header logo and a single spinner', () => {
+  const html = readFileSync(join(__dirname, '../public/index.html'), 'utf8');
+  const dialog = html.match(/<dialog id="lg-loader"[^>]*>([\s\S]*?)<\/dialog>/)[1];
+  const headerLogo = html.match(/<header[^>]*>[\s\S]*?<img src="([^"]+)"/)[1];
+  assert.ok(dialog.includes('src="' + headerLogo + '"'));
+  assert.equal((dialog.match(/<img /g) || []).length, 1);
+  assert.equal((dialog.match(/class="lg-spinner"/g) || []).length, 1);
+  assert.equal(dialog.replace(/<[^>]*>/g, '').trim(), '');
+  assert.doesNotMatch(html + script, /--still|has-frame|brand-arrival|card-video-overlay::before/);
+  assert.match(html, /setTimeout\(finish,\d+\)/, 'a failed request must not lock the page');
 });
 
 test('starts the selected clip before neighbours but never delays a gesture', async () => {
@@ -216,8 +235,6 @@ test('starts the selected clip before neighbours but never delays a gesture', as
     const [side, active] = f.videos;
     active.left = 0;
     f.document.querySelector = () => active;
-    active.poster = '/still.webp';
-    active.nextElementSibling = { style: { setProperty() {} }, classList: { add() {} } };
     let present;
     active.requestVideoFrameCallback = fn => { present = fn; return 1; };
     f.start(); await settle();

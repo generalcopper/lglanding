@@ -99,7 +99,7 @@
 <link rel="preload" href="/4807709_Farm_Tomato_1920x1080.webp" as="image" type="image/webp" fetchpriority="high">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@400;500&display=optional" rel="stylesheet">
+<link id="lg-fonts" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@400;500&display=optional" rel="stylesheet" media="print" onload="this.media='all'">
 <style>
 /* ================================================================
    LG TRADING — PORTAL 2026 · Brand entry + contatti + footer
@@ -199,18 +199,25 @@ input,select,textarea{font-family:inherit;font-size:inherit}
 .burger.active span:nth-child(2){opacity:0}
 .burger.active span:nth-child(3){top:20px;transform:rotate(-45deg)}
 
-/* premium site entrance */
-.header,.section,.footer{
-  opacity:0;transform:translateY(22px);
-  transition:opacity 1s var(--ease-out),transform 1s var(--ease-out);
+/* Keep the page in its final layout behind one opaque loading screen. */
+#lg-loader{display:none}
+#lg-loader[open]{
+  position:fixed;inset:0;z-index:11000;
+  width:100%;height:100%;max-width:none;max-height:none;margin:0;
+  display:grid;place-content:center;justify-items:center;gap:24px;
+  padding:0;border:0;outline:0;background:#000;color:#fff;
+  overflow:hidden;overscroll-behavior:contain;touch-action:none;
+  transition:opacity .18s ease-out;
 }
-.header{transform:translateY(-100%);transition:opacity 1s var(--ease-out),height .4s var(--ease),background .4s var(--ease),box-shadow .4s var(--ease),transform .5s cubic-bezier(.22,1,.36,1)}
-body.site-ready .header{opacity:1;transform:translateY(0);transition-delay:.05s}
-body.site-ready .section{opacity:1;transform:translateY(0);transition-delay:.25s}
-body.site-ready .footer{opacity:1;transform:translateY(0);transition-delay:.3s}
-@media (prefers-reduced-motion:reduce){
-  .header,.section,.footer{opacity:1;transform:none;transition:none}
+#lg-loader::backdrop{background:transparent}
+#lg-loader.closing{opacity:0}
+#lg-loader img{width:clamp(92px,10vw,120px);height:auto}
+.lg-spinner{
+  width:26px;height:26px;border:2px solid rgba(255,255,255,.2);
+  border-top-color:currentColor;border-right-color:currentColor;border-radius:50%;
+  animation:lg-spin .78s linear infinite;
 }
+@keyframes lg-spin{to{transform:rotate(1turn)}}
 
 /* mobile menu */
 .mobile-nav{
@@ -335,12 +342,7 @@ body.menu-open .header{background:transparent;backdrop-filter:none;-webkit-backd
 }
 .card::after{
   content:"";position:absolute;inset:0;z-index:1;border-radius:inherit;pointer-events:none;
-  box-shadow:inset 0 0 0 1px rgba(255,255,255,.12),inset 0 0 24px rgba(0,0,0,.22);
-  background:rgba(3,6,12,.24);opacity:0;transition:opacity .48s var(--ease);
-}
-.cards.has-selection .card:not(.is-current):not(:focus-visible)::after{opacity:1}
-@media (hover:hover) and (pointer:fine){
-  .cards.has-selection .card:not(.is-current):hover::after{opacity:0}
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.1);
 }
 .card:focus-visible{outline:3px solid var(--blue-soft);outline-offset:-5px}
 @media(max-width:720px){
@@ -376,17 +378,7 @@ body.menu-open .header{background:transparent;backdrop-filter:none;-webkit-backd
 .card-video::-webkit-media-controls-start-playback-button{display:none!important;-webkit-appearance:none}
 .card-video-overlay{
   position:absolute;inset:0;z-index:1;pointer-events:none;
-}
-/* Cover the native poster-to-decoder handoff without hiding the inline video. */
-.card-video-overlay::before,.card-video-overlay::after{
-  content:"";position:absolute;inset:0;
-}
-.card-video-overlay::before{background:var(--still,none) center/cover no-repeat}
-.card-video-overlay.has-frame::before{opacity:0;transition:opacity .46s var(--ease)}
-.card-video-overlay::after{
-  background:
-    linear-gradient(180deg,rgba(6,10,20,.35) 0%,rgba(6,10,20,.15) 40%,rgba(6,10,20,.55) 100%),
-    radial-gradient(120% 90% at 50% 50%,rgba(6,10,20,.15),rgba(6,10,20,.5) 100%);
+  background:rgba(4,8,15,.36);
 }
 .card.ilp .card-logo,
 .card.ilp .card-caption,
@@ -414,12 +406,6 @@ body.menu-open .header{background:transparent;backdrop-filter:none;-webkit-backd
   .brand-nav-prev:hover svg{transform:translateX(-2px)}
   .brand-nav-next:hover svg{transform:translateX(2px)}
 }
-/* One quiet entrance. Keep the track itself free for drag and snap transforms. */
-@media(prefers-reduced-motion:no-preference){
-  @keyframes brand-arrival{from{opacity:.68}to{opacity:1}}
-  .brand-stage{animation:brand-arrival .52s var(--ease-out)}
-}
-
 /* Cedoly: full-screen video with the shared brand overlay. */
 .card.cedoly{background:#061a24;color:#fff;scroll-margin-top:0}
 .cedoly .card-logo,.cedoly .card-caption,.cedoly .card-go{position:relative;z-index:2}
@@ -591,6 +577,69 @@ body.menu-open .header{background:transparent;backdrop-filter:none;-webkit-backd
 <script src="/analytics.js?v=20261006-consent" defer></script>
 </head>
 <body>
+<dialog id="lg-loader" aria-label="Caricamento LG Trading" data-nosnippet>
+  <img src="/LG%20TRADING%20LOGO.%20trasp.webp" width="4827" height="4018" fetchpriority="high" alt="">
+  <span class="lg-spinner" aria-hidden="true"></span>
+</dialog>
+<script>
+(function(){
+  var loader=document.getElementById('lg-loader');
+  var fontSheet=document.getElementById('lg-fonts');
+  var reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var deadline,removal,closing=false;
+  function remove(){
+    fontSheet.onload=null;
+    clearTimeout(deadline);
+    clearTimeout(removal);
+    window.removeEventListener('pagehide',remove);
+    if(loader.open && loader.close)loader.close();
+    loader.remove();
+    document.body.classList.remove('is-loading');
+  }
+  function finish(){
+    if(closing || !loader.isConnected)return;
+    closing=true;
+    fontSheet.onload=null;
+    clearTimeout(deadline);
+    if(reduced || document.hidden){remove();return;}
+    loader.addEventListener('transitionend',remove,{once:true});
+    loader.classList.add('closing');
+    removal=setTimeout(remove,240);
+  }
+
+  // Never trap visitors behind a failed script, stalled stream or restored tab.
+  deadline=setTimeout(finish,2600);
+  window.addEventListener('pagehide',remove);
+  loader.addEventListener('cancel',remove,{once:true});
+  if(loader.showModal)loader.showModal();
+  else loader.setAttribute('open','');
+  document.body.classList.add('is-loading');
+
+  function delay(ms){return new Promise(function(done){setTimeout(done,ms);});}
+  var minimum=delay(reduced?0:380);
+  var frames=new Promise(function(done){
+    document.addEventListener('lg:cards-ready',done,{once:true});
+  });
+  document.addEventListener('DOMContentLoaded',function(){
+    // Never wait on lazy images in the footer or cards beyond the viewport.
+    var logos=Array.from(document.querySelectorAll('#lg-loader img,.card-logo img'));
+    var decoded=logos.filter(function(img){
+      var rect=img.getBoundingClientRect();
+      return rect.right>0 && rect.left<innerWidth && rect.bottom>0 && rect.top<innerHeight;
+    }).map(function(img){
+      if(img.decode)return img.decode().catch(function(){});
+    });
+    Promise.all([minimum,frames].concat(decoded)).then(function(){
+      // A late external stylesheet must not reflow an already visible card.
+      fontSheet.onload=null;
+      requestAnimationFrame(function(){
+        var fonts=document.fonts?Promise.race([document.fonts.ready,delay(120)]):Promise.resolve();
+        fonts.then(function(){requestAnimationFrame(finish);});
+      });
+    });
+  },{once:true});
+})();
+</script>
 
 <span id="top"></span>
 
@@ -818,11 +867,6 @@ body.menu-open .header{background:transparent;backdrop-filter:none;-webkit-backd
 
 <script>
 (function(){
-  /* ===== SITE ENTRANCE ===== */
-  requestAnimationFrame(function(){
-    requestAnimationFrame(function(){document.body.classList.add('site-ready');});
-  });
-
   var header = document.getElementById('header');
   var lastY = window.pageYOffset || document.documentElement.scrollTop || 0;
   var accUp = 0, accDown = 0;      // scroll accumulato in ciascuna direzione
@@ -1089,8 +1133,8 @@ body.menu-open .header{background:transparent;backdrop-filter:none;-webkit-backd
 })();
 </script>
 <script src="/embla-carousel.umd.js?v=8.6.0" defer></script>
-<script src="/brand-videos.js?v=20261217-first-frame" defer></script>
-<script src="/brand-rail.js?v=20261217-stable-rail" defer></script>
+<script src="/brand-videos.js?v=20261217-lg-loader" defer></script>
+<script src="/brand-rail.js?v=20261217-lg-loader" defer></script>
 <script src="/contact.js?v=20260909" defer></script>
 </body>
 </html>

@@ -5,6 +5,7 @@
   var observer = null, suspended = false, frame = 0;
   var MIN_VISIBLE = 0.12;
   var firstVideo = null, firstTimer = 0;
+  var initialVideos = new Set(), started = false;
 
   // Give the selected clip the first decode. A blocked or very slow connection
   // must not stall its neighbours, or delay play() inside a trusted gesture.
@@ -31,24 +32,28 @@
     state.frameId = null;
   }
 
-  // Reveal once, only when the decoder submits a frame for presentation.
-  // A paused or blocked video keeps its still. Resuming keeps the last frame.
-  function reveal(state) {
-    if (!state.cover || state.frameId != null) return;
-    var ready = function () {
+  // Only the first visible set holds the loading screen. Leaving the viewport,
+  // playback restrictions and media errors all release the corresponding slot.
+  function settled(state) {
+    if (state.video === firstVideo) releaseNeighbours();
+    if (initialVideos.delete(state.video) && !initialVideos.size) {
+      document.dispatchEvent(new Event('lg:cards-ready'));
+    }
+  }
+
+  function waitForFrame(state) {
+    if (!initialVideos.has(state.video) || state.frameId != null) return;
+    function presented() {
       state.frameId = null;
-      if (suspended || document.hidden || !state.visible || motion.matches || state.video.paused) return;
-      if (state.video === firstVideo) releaseNeighbours();
-      state.cover.classList.add('has-frame');
-      state.cover = null;
-    };
+      settled(state);
+    }
     state.frameId = state.video.requestVideoFrameCallback
-      ? state.video.requestVideoFrameCallback(ready)
-      : requestAnimationFrame(ready);
+      ? state.video.requestVideoFrameCallback(presented)
+      : requestAnimationFrame(presented);
   }
 
   function stop(state) {
-    if (state.video === firstVideo) releaseNeighbours();
+    settled(state);
     cancelFrame(state);
     state.attempt++;
     state.pending = false;
@@ -82,11 +87,6 @@
       changed = true;
     });
     if (changed) {
-      // Share the native poster URL. No second image element or hidden video on iOS.
-      if (video.poster && video.nextElementSibling) {
-        state.cover = video.nextElementSibling;
-        state.cover.style.setProperty('--still', 'url(' + JSON.stringify(video.poster) + ')');
-      }
       video.preload = 'auto';
       video.load();
     }
@@ -102,7 +102,7 @@
     var attempt = ++state.attempt;
     function failed(error) {
       if (attempt !== state.attempt) return;
-      if (state.video === firstVideo) releaseNeighbours();
+      settled(state);
       state.pending = false;
       state.blocked = !!error && error.name === 'NotAllowedError';
       state.video.classList.remove('is-playing');
@@ -135,10 +135,10 @@
       if (suspended || document.hidden || motion.matches || !state.visible) { stop(state); return; }
       state.blocked = false;
       video.classList.add('is-playing');
-      reveal(state);
+      waitForFrame(state);
     };
     state.paused = function () { cancelFrame(state); video.classList.remove('is-playing'); };
-    state.error = function () { state.pending = false; state.paused(); };
+    state.error = function () { state.pending = false; state.paused(); settled(state); };
     video.addEventListener('loadeddata', state.ready);
     video.addEventListener('canplay', state.ready);
     video.addEventListener('playing', state.playing);
@@ -162,16 +162,24 @@
   // Register after all deferred scripts have positioned the initial card, including
   // direct links and any extra slides on very wide screens.
   function start() {
+    started = true;
     document.querySelectorAll('.card-video').forEach(register);
+    if (!document.hidden && !motion.matches) {
+      records.forEach(function (state) {
+        if (visible(state.video)) initialVideos.add(state.video);
+      });
+    }
+    if (!initialVideos.size) document.dispatchEvent(new Event('lg:cards-ready'));
     var active = document.querySelector('.card.is-current .card-video');
-    if (active && !document.hidden && !motion.matches && visible(active)) {
+    if (initialVideos.has(active)) {
       firstVideo = active;
-      firstTimer = setTimeout(releaseNeighbours, 600);
+      firstTimer = setTimeout(releaseNeighbours, 140);
     }
     refresh(false);
   }
   // Later resize batches must finish positioning every copy before we read geometry.
   window.lgObserveBrandCard = function (card, enabled) {
+    if (!started) return;
     var video = card.querySelector('.card-video');
     if (!video) return;
     if (enabled) {

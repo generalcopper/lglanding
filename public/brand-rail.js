@@ -24,7 +24,6 @@
   var initialIndex=initial?Math.max(0,cards.indexOf(document.getElementById(initial))):0;
   var selected=cards[initialIndex];
   selected.classList.add('is-current');
-  section.classList.add('has-selection');
   section.removeAttribute('data-start-card');
   function highlight(card){
     if(card===selected)return;
@@ -48,7 +47,7 @@
     function nativeCanAutoplay(){
       var focused=section.contains(document.activeElement)&&document.activeElement.matches(':focus-visible');
       return visible&&!motion.matches&&!document.hidden&&!touching&&!nativeMoving&&!focused&&
-        !document.body.classList.contains('menu-open')&&cards.length>1;
+        !document.body.classList.contains('is-loading')&&!document.body.classList.contains('menu-open')&&cards.length>1;
     }
     function nativeScheduleAutoplay(){
       clearAutoplay();
@@ -110,7 +109,7 @@
   function canAutoplay(){
     var focused=section.contains(document.activeElement)&&document.activeElement.matches(':focus-visible');
     return visible&&desktop.matches&&!motion.matches&&!document.hidden&&!hovered&&!touching&&!focused&&
-      !document.body.classList.contains('menu-open')&&!navigation&&travel>0;
+      !document.body.classList.contains('is-loading')&&!document.body.classList.contains('menu-open')&&!navigation&&travel>0;
   }
   // Stay still between swipes. Only animate while advancing to the next card.
   function scheduleAutoplay(){
@@ -164,8 +163,6 @@
         source.dataset.src=source.getAttribute('src');source.removeAttribute('src');
       });
     });
-    var cover=copy.querySelector('.card-video-overlay');
-    if(cover){cover.classList.remove('has-frame');cover.style.removeProperty('--still');}
     track.appendChild(copy);
     if(window.lgObserveBrandCard)window.lgObserveBrandCard(copy,true);
     return copy;
