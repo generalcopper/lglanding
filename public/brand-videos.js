@@ -4,6 +4,16 @@
   var records = new Map();
   var observer = null, suspended = false, frame = 0;
   var MIN_VISIBLE = 0.12;
+  var firstVideo = null, firstTimer = 0;
+
+  // Give the selected clip the first decode. A blocked or very slow connection
+  // must not stall its neighbours, or delay play() inside a trusted gesture.
+  function releaseNeighbours() {
+    if (!firstVideo) return;
+    firstVideo = null;
+    clearTimeout(firstTimer);
+    scheduleRefresh();
+  }
 
   function visible(video) {
     var rect = video.getBoundingClientRect();
@@ -14,7 +24,32 @@
     return rect.width > 0 && rect.height > 0 && width * height / (rect.width * rect.height) >= MIN_VISIBLE;
   }
 
+  function cancelFrame(state) {
+    if (state.frameId == null) return;
+    if (state.video.cancelVideoFrameCallback) state.video.cancelVideoFrameCallback(state.frameId);
+    else cancelAnimationFrame(state.frameId);
+    state.frameId = null;
+  }
+
+  // Reveal once, only when the decoder submits a frame for presentation.
+  // A paused or blocked video keeps its still. Resuming keeps the last frame.
+  function reveal(state) {
+    if (!state.cover || state.frameId != null) return;
+    var ready = function () {
+      state.frameId = null;
+      if (suspended || document.hidden || !state.visible || motion.matches || state.video.paused) return;
+      if (state.video === firstVideo) releaseNeighbours();
+      state.cover.classList.add('has-frame');
+      state.cover = null;
+    };
+    state.frameId = state.video.requestVideoFrameCallback
+      ? state.video.requestVideoFrameCallback(ready)
+      : requestAnimationFrame(ready);
+  }
+
   function stop(state) {
+    if (state.video === firstVideo) releaseNeighbours();
+    cancelFrame(state);
     state.attempt++;
     state.pending = false;
     state.video.autoplay = false;
@@ -47,6 +82,11 @@
       changed = true;
     });
     if (changed) {
+      // Share the native poster URL. No second image element or hidden video on iOS.
+      if (video.poster && video.nextElementSibling) {
+        state.cover = video.nextElementSibling;
+        state.cover.style.setProperty('--still', 'url(' + JSON.stringify(video.poster) + ')');
+      }
       video.preload = 'auto';
       video.load();
     }
@@ -54,6 +94,7 @@
 
   function play(state, retry) {
     if (suspended || document.hidden || motion.matches || !state.visible) return;
+    if (firstVideo && firstVideo !== state.video) return;
     if (retry) state.blocked = false;
     if (state.blocked || state.pending || !state.video.paused) return;
     prepare(state);
@@ -61,6 +102,7 @@
     var attempt = ++state.attempt;
     function failed(error) {
       if (attempt !== state.attempt) return;
+      if (state.video === firstVideo) releaseNeighbours();
       state.pending = false;
       state.blocked = !!error && error.name === 'NotAllowedError';
       state.video.classList.remove('is-playing');
@@ -93,9 +135,10 @@
       if (suspended || document.hidden || motion.matches || !state.visible) { stop(state); return; }
       state.blocked = false;
       video.classList.add('is-playing');
+      reveal(state);
     };
-    state.paused = function () { video.classList.remove('is-playing'); };
-    state.error = function () { state.pending = false; video.classList.remove('is-playing'); };
+    state.paused = function () { cancelFrame(state); video.classList.remove('is-playing'); };
+    state.error = function () { state.pending = false; state.paused(); };
     video.addEventListener('loadeddata', state.ready);
     video.addEventListener('canplay', state.ready);
     video.addEventListener('playing', state.playing);
@@ -116,15 +159,24 @@
     }, { rootMargin: '0px', threshold: [0, MIN_VISIBLE] });
   }
 
-  document.querySelectorAll('.card-video').forEach(register);
-  // Called by the existing carousel only when very wide screens need extra cards.
+  // Register after all deferred scripts have positioned the initial card, including
+  // direct links and any extra slides on very wide screens.
+  function start() {
+    document.querySelectorAll('.card-video').forEach(register);
+    var active = document.querySelector('.card.is-current .card-video');
+    if (active && !document.hidden && !motion.matches && visible(active)) {
+      firstVideo = active;
+      firstTimer = setTimeout(releaseNeighbours, 600);
+    }
+    refresh(false);
+  }
+  // Later resize batches must finish positioning every copy before we read geometry.
   window.lgObserveBrandCard = function (card, enabled) {
     var video = card.querySelector('.card-video');
     if (!video) return;
     if (enabled) {
-      card.classList.add('in-view');
       register(video);
-      refresh(false);
+      scheduleRefresh();
     } else {
       var state = records.get(video);
       if (!state) return;
@@ -143,6 +195,7 @@
   // Do not preventDefault or intercept links, swipes, the menu or cookie choices.
   function gesture(event) {
     if (event.type === 'keydown' && event.key !== 'Enter' && event.key !== ' ') return;
+    releaseNeighbours();
     refresh(true);
   }
   document.addEventListener('touchend', gesture, { passive: true, capture: true });
@@ -160,5 +213,7 @@
   }
   window.addEventListener('resize', scheduleRefresh, { passive: true });
   if (!observer) document.addEventListener('scroll', scheduleRefresh, { passive: true, capture: true });
-  refresh(false);
+  if (document.readyState === 'interactive' || document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', start, { once: true });
+  } else start();
 })();

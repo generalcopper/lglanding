@@ -14,45 +14,35 @@
   var next=section.querySelector('.brand-nav-next');
   var AUTO_INTERVAL=5000,SWIPE_DURATION=650;
   var travel=0,raf=0,resizeFrame=0,autoTimer=0;
-  var hovered=false,touching=false,visible=false,initialized=false;
+  var hovered=false,touching=false,visible=false;
   var navigation=null,normalizing=false;
   var clamp=function(v,min,max){return Math.max(min,Math.min(max,v));};
   cards.forEach(function(card,index){card.dataset.brandIndex=index;});
 
-  // Reserve the same measured caption height on every card at each viewport size.
-  // This keeps the logos and actions aligned without clipping longer descriptions.
-  var captionFrame=0;
-  function sizeCaptions(){
-    captionFrame=0;
-    track.style.setProperty('--card-caption-height','auto');
-    var height=0;
-    cards.forEach(function(card){
-      var caption=card.querySelector('.card-caption');
-      if(caption)height=Math.max(height,caption.getBoundingClientRect().height);
-    });
-    track.style.setProperty('--card-caption-height',Math.ceil(height)+'px');
+  // Take over the same composition synchronously, before any videos are started.
+  var initial=section.dataset.startCard;
+  var initialIndex=initial?Math.max(0,cards.indexOf(document.getElementById(initial))):0;
+  var selected=cards[initialIndex];
+  selected.classList.add('is-current');
+  section.classList.add('has-selection');
+  section.removeAttribute('data-start-card');
+  function highlight(card){
+    if(card===selected)return;
+    selected.classList.remove('is-current');
+    selected=card;
+    selected.classList.add('is-current');
   }
-  function scheduleCaptions(){cancelAnimationFrame(captionFrame);captionFrame=requestAnimationFrame(sizeCaptions);}
-  sizeCaptions();
-  window.addEventListener('resize',scheduleCaptions,{passive:true});
-  if(document.fonts&&document.fonts.ready)document.fonts.ready.then(scheduleCaptions);
-
 
   // One gesture controller owns dragging, looping and the final centered snap.
   // Looping uses transforms, so the original cards and videos stay mounted.
   var nativeMobile=window.matchMedia('(pointer: coarse)');
   if(nativeMobile.matches&&window.EmblaCarousel){
     section.classList.add('is-native-mobile','is-snap-loop');
-    cards.forEach(function(card){card.classList.add('in-view');});
-    var nativeInitial=0,nativeMoving=false;
-    if(location.hash){try{
-      var nativeHashCard=document.getElementById(decodeURIComponent(location.hash.slice(1)));
-      if(cards.indexOf(nativeHashCard)>=0)nativeInitial=cards.indexOf(nativeHashCard);
-    }catch(ignore){}}
+    var nativeMoving=false;
     var touchRail=window.EmblaCarousel(stage,{
       container:track,slides:cards,align:'center',loop:true,
       dragFree:false,skipSnaps:false,slidesToScroll:1,containScroll:false,
-      startIndex:nativeInitial,duration:25,
+      startIndex:initialIndex,duration:25,
       breakpoints:{'(prefers-reduced-motion: reduce)':{duration:0}}
     });
     function nativeCanAutoplay(){
@@ -77,11 +67,13 @@
       if(instant||motion.matches)nativeScheduleAutoplay();
     }
     window.lgBrandRail={goToCard:nativeGoToCard};
+    function nativeHighlight(){highlight(cards[touchRail.selectedScrollSnap()]);}
+    touchRail.on('select',nativeHighlight);
     touchRail.on('pointerDown',function(){touching=true;clearAutoplay();});
     touchRail.on('pointerUp',function(){touching=false;nativeScheduleAutoplay();});
     touchRail.on('scroll',function(){nativeMoving=true;clearAutoplay();});
     touchRail.on('settle',function(){nativeMoving=false;nativeScheduleAutoplay();});
-    touchRail.on('reInit',function(){nativeMoving=false;nativeScheduleAutoplay();});
+    touchRail.on('reInit',function(){nativeMoving=false;nativeHighlight();nativeScheduleAutoplay();});
     section.addEventListener('focusin',nativeScheduleAutoplay);
     section.addEventListener('focusout',function(){setTimeout(nativeScheduleAutoplay,0);});
     stage.addEventListener('keydown',function(event){
@@ -164,17 +156,24 @@
     var copy=card.cloneNode(true);
     copy.removeAttribute('id');copy.querySelectorAll('[id]').forEach(function(el){el.removeAttribute('id');});
     copy.dataset.loopCopy='true';copy.setAttribute('aria-hidden','true');copy.tabIndex=-1;
-    copy.querySelectorAll('video').forEach(function(video){video.removeAttribute('autoplay');video.preload='none';});
+    copy.classList.remove('is-current');
+    // A wide viewport can request copies after the originals are already playing.
+    copy.querySelectorAll('video').forEach(function(video){
+      video.removeAttribute('autoplay');video.preload='none';video.classList.remove('is-playing');
+      video.querySelectorAll('source[src]').forEach(function(source){
+        source.dataset.src=source.getAttribute('src');source.removeAttribute('src');
+      });
+    });
+    var cover=copy.querySelector('.card-video-overlay');
+    if(cover){cover.classList.remove('has-frame');cover.style.removeProperty('--still');}
     track.appendChild(copy);
     if(window.lgObserveBrandCard)window.lgObserveBrandCard(copy,true);
     return copy;
   }
   function measure(){
     cancelNavigation();
-    var anchor=initialized?nearestCard():cards[0];
-    var bounds=anchor.getBoundingClientRect();
-    var offset=bounds.left+bounds.width/2-stage.getBoundingClientRect().left-stage.clientWidth/2;
-    var style=getComputedStyle(track),gap=parseFloat(style.gap)||0,gutter=parseFloat(style.paddingLeft)||0;
+    var anchor=selected;
+    var style=getComputedStyle(track),gap=parseFloat(style.columnGap)||0,gutter=parseFloat(style.paddingLeft)||0;
     var stride=cards[0].getBoundingClientRect().width+gap;
     var cycles=Math.max(1,Math.ceil((stage.clientWidth+stride+2*gutter)/(stride*cards.length)));
     if(items.length!==cycles*cards.length){
@@ -184,13 +183,13 @@
       });
       items=cards.slice();
       for(var cycle=1;cycle<cycles;cycle++)cards.forEach(function(card){items.push(makeCopy(card));});
-      ordered=items.slice();
       if(items.indexOf(anchor)<0)anchor=cards[Number(anchor.dataset.brandIndex)];
     }
+    // Provide room for the previous card before moving the scroll position.
+    var first=items.indexOf(anchor)-1;
+    ordered=items.slice(first).concat(items.slice(0,first));
     applyOrder();travel=Math.max(0,stage.scrollWidth-stage.clientWidth);navigation=null;
-    if(initialized)position(targetPosition(anchor)-offset);
-    else centerCard(cards[0],true);
-    initialized=true;normalize();
+    centerCard(anchor,true);
     previous.disabled=next.disabled=cards.length<2||travel<1;
     var rect=section.getBoundingClientRect();visible=rect.bottom>0&&rect.top<window.innerHeight;scheduleAutoplay();
   }
@@ -201,7 +200,8 @@
   function tick(now){
     raf=0;if(document.hidden||!navigation)return;
     var progress=clamp((now-navigation.started)/SWIPE_DURATION,0,1);
-    var eased=1-Math.pow(1-progress,3);
+    // Start and finish at rest, including the first automatic change.
+    var eased=progress*progress*(3-2*progress);
     var fraction=(eased-navigation.progress)/(1-navigation.progress);
     var delta=targetPosition(navigation.card)-stage.scrollLeft;
     position(stage.scrollLeft+delta*fraction);
@@ -217,7 +217,7 @@
   }
   function centerCard(card,instant){
     if(items.indexOf(card)<0)return;
-    manual();
+    manual();highlight(card);
     if(instant||motion.matches){
       for(var attempt=0;attempt<items.length;attempt++){
         position(clamp(targetPosition(card),0,travel));normalize();
@@ -247,7 +247,7 @@
   // Native wheel, touch and keyboard scrolling never capture the vertical page.
   stage.addEventListener('scroll',function(){
     normalize();
-    if(!navigation)scheduleAutoplay();
+    if(!navigation){highlight(nearestCard());scheduleAutoplay();}
   },{passive:true});
   stage.addEventListener('wheel',function(event){
     if(Math.abs(event.deltaX)>Math.abs(event.deltaY)||(event.shiftKey&&event.deltaY))manual();
@@ -302,7 +302,5 @@
   }).observe(document.body,{attributes:true,attributeFilter:['class']});
   motion.addEventListener('change',manual);desktop.addEventListener('change',manual);
   measure();
-  var initial=null;
-  if(location.hash){try{initial=document.getElementById(decodeURIComponent(location.hash.slice(1)));if(initial&&cards.indexOf(initial)>=0)goToCard(initial,true);}catch(ignore){}}
-  window.addEventListener('pageshow',function(event){measure();if(!event.persisted&&initial&&cards.indexOf(initial)>=0)goToCard(initial,true);});
+  window.addEventListener('pageshow',function(event){if(event.persisted)measure();});
 })();

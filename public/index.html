@@ -96,9 +96,10 @@
 </script>
 <link rel="preload" href="/LG%20TRADING%20LOGO.%20trasp.webp" as="image" type="image/webp" fetchpriority="high">
 <link rel="preload" href="/logo%20bionee.webp" as="image" type="image/webp" fetchpriority="high">
+<link rel="preload" href="/4807709_Farm_Tomato_1920x1080.webp" as="image" type="image/webp" fetchpriority="high">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@400;500&display=optional" rel="stylesheet">
 <style>
 /* ================================================================
    LG TRADING — PORTAL 2026 · Brand entry + contatti + footer
@@ -289,7 +290,20 @@ body.menu-open .header{background:transparent;backdrop-filter:none;-webkit-backd
 .cards.is-snap-loop .brand-track{width:100%;padding-inline:0;touch-action:pan-y pinch-zoom;will-change:transform;transition:none}
 .cards.is-snap-loop .card{min-width:0;scroll-snap-align:none}
 .cards.is-snap-loop .card:last-child{margin-inline-end:var(--rail-gap)}
-.cards.is-native-mobile .card-logo,.cards.is-native-mobile .card-caption,.cards.is-native-mobile .card-go{transition:none}
+/* Paint the group together once all four cards have been parsed. */
+.cards:not(:has(.brand-nav-next)) .brand-track{visibility:hidden}
+/* Start with the same gutters and neighbours that the carousel will use. */
+.cards[data-start-card] .brand-stage{overflow:clip;scroll-snap-type:none}
+.cards[data-start-card] .brand-track{
+  --start-pad:var(--rail-gutter);padding-inline:var(--start-pad);
+  transform:translateX(calc((100vw - var(--rail-card))/2 - var(--rail-card) - var(--rail-gap) - var(--start-pad)));
+}
+@media(pointer:coarse){
+  .cards[data-start-card] .brand-track{width:100%;--start-pad:0px}
+}
+.cards[data-start-card]:not([data-start-card="ilovepaghe"],[data-start-card="cedoly"],[data-start-card="picking"]) #picking{order:-1}
+.cards[data-start-card="cedoly"] #bionee,
+.cards[data-start-card="picking"] :is(#bionee,#ilovepaghe){order:1}
 .brand-nav{display:none}
 @media(min-width:721px) and (hover:hover) and (pointer:fine){
   .brand-stage .card{cursor:pointer}
@@ -307,9 +321,10 @@ body.menu-open .header{background:transparent;backdrop-filter:none;-webkit-backd
 }
 .card{
   flex:0 0 var(--rail-card);width:var(--rail-card);height:calc(var(--rail-card)/1.12);max-height:100%;min-height:min(100%,280px);
-  --card-logo-height:68px;--card-caption-lines:2;
-  display:grid;grid-template-rows:var(--card-logo-height) auto auto;
-  align-content:center;align-items:start;justify-items:center;text-align:center;gap:26px;
+  --card-logo-height:68px;--card-gap:26px;
+  display:grid;grid-template-columns:minmax(0,1fr);
+  grid-template-rows:var(--card-logo-height) minmax(var(--caption-height,0px),auto) auto;
+  align-content:center;align-items:start;justify-items:center;text-align:center;gap:var(--card-gap);
   padding:48px clamp(28px,6vw,96px);
   border-radius:clamp(32px,3.4vw,50px);
   background:#0A0C11;
@@ -320,7 +335,12 @@ body.menu-open .header{background:transparent;backdrop-filter:none;-webkit-backd
 }
 .card::after{
   content:"";position:absolute;inset:0;z-index:1;border-radius:inherit;pointer-events:none;
-  box-shadow:inset 0 0 24px rgba(0,0,0,.22);
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.12),inset 0 0 24px rgba(0,0,0,.22);
+  background:rgba(3,6,12,.24);opacity:0;transition:opacity .48s var(--ease);
+}
+.cards.has-selection .card:not(.is-current):not(:focus-visible)::after{opacity:1}
+@media (hover:hover) and (pointer:fine){
+  .cards.has-selection .card:not(.is-current):hover::after{opacity:0}
 }
 .card:focus-visible{outline:3px solid var(--blue-soft);outline-offset:-5px}
 @media(max-width:720px){
@@ -328,24 +348,15 @@ body.menu-open .header{background:transparent;backdrop-filter:none;-webkit-backd
   .brand-pin{height:auto;min-height:0;padding:var(--rail-top) 0 var(--rail-bottom)}
   .brand-stage{height:calc(min(62svh,520px) + 24px);margin-block:-12px;padding-block:12px;scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch;overscroll-behavior-inline:contain}
   .brand-track{height:100%}
-  .card{--card-logo-height:clamp(40px,13vw,52px);--card-caption-lines:3;height:min(62svh,520px);min-height:min(340px,62svh);max-height:520px;padding:28px 22px;border-radius:32px;gap:22px;scroll-snap-align:center;scroll-snap-stop:normal}
+  .card{--card-logo-height:clamp(40px,13vw,52px);--card-gap:22px;height:min(62svh,520px);min-height:min(340px,62svh);max-height:520px;padding:28px 22px;border-radius:32px;scroll-snap-align:center;scroll-snap-stop:normal}
 }
-@media(max-width:360px){.card{--card-caption-lines:4}}
 @media(max-height:580px){
   .cards{--rail-top:calc(var(--header-h) + 10px);--rail-bottom:16px}
-  .card{--card-logo-height:min(48px,13vw);--card-caption-lines:4;gap:16px;padding:24px}
+  .card{--card-logo-height:min(48px,13vw);--card-gap:16px;padding:24px}
   .card-caption{font-size:.95rem!important;line-height:1.4!important}
 }
-.card::before{
-  content:"";position:absolute;inset:0;opacity:.5;
-  background:radial-gradient(120% 90% at 50% 0%,rgba(46,107,255,.08),transparent 60%);
-  transition:opacity .5s var(--ease-out);pointer-events:none;
-}
-.card:hover::before{opacity:1}
-
 /* brand cards — flat solid color */
 .card.bionee{background:#1A2410;border:none}
-.card.bionee::before{display:none}
 .card.bionee .card-caption{color:rgba(255,255,255,.92)}
 .card.bionee .card-go{color:#fff}
 .card.bionee:hover .card-go{color:#fff}
@@ -354,18 +365,25 @@ body.menu-open .header{background:transparent;backdrop-filter:none;-webkit-backd
 .card.bionee .card-go{position:relative;z-index:2}
 
 .card.ilp{background:#0B1220;border:none}
-.card.ilp::before{display:none}
 .card.ilp .card-go{color:#fff}
 .card.ilp:hover .card-go{color:#fff}
 .card-video{
   position:absolute;inset:0;width:100%;height:100%;
-  object-fit:cover;z-index:0;pointer-events:none;filter:saturate(1.1);
+  object-fit:cover;z-index:0;pointer-events:none;
 }
 .card-video::-webkit-media-controls,
 .card-video::-webkit-media-controls-enclosure,
 .card-video::-webkit-media-controls-start-playback-button{display:none!important;-webkit-appearance:none}
 .card-video-overlay{
   position:absolute;inset:0;z-index:1;pointer-events:none;
+}
+/* Cover the native poster-to-decoder handoff without hiding the inline video. */
+.card-video-overlay::before,.card-video-overlay::after{
+  content:"";position:absolute;inset:0;
+}
+.card-video-overlay::before{background:var(--still,none) center/cover no-repeat}
+.card-video-overlay.has-frame::before{opacity:0;transition:opacity .46s var(--ease)}
+.card-video-overlay::after{
   background:
     linear-gradient(180deg,rgba(6,10,20,.35) 0%,rgba(6,10,20,.15) 40%,rgba(6,10,20,.55) 100%),
     radial-gradient(120% 90% at 50% 50%,rgba(6,10,20,.15),rgba(6,10,20,.5) 100%);
@@ -378,40 +396,32 @@ body.menu-open .header{background:transparent;backdrop-filter:none;-webkit-backd
 }
 .card-logo img{display:block;width:auto;height:100%;max-width:100%;object-fit:contain}
 .card-caption{
-  width:100%;max-width:440px;height:var(--card-caption-height,calc(1em * 1.55 * var(--card-caption-lines)));text-align:center;
+  width:100%;max-width:440px;text-align:center;
   font-size:1.05rem;line-height:1.55;font-weight:500;
   color:rgba(255,255,255,.92);letter-spacing:-.01em;text-wrap:pretty;
 }
 .card-go{
   display:inline-flex;align-items:center;gap:8px;
   font-size:.9rem;font-weight:600;color:var(--muted);
-  letter-spacing:-.01em;transition:color .3s var(--ease),gap .3s var(--ease);
+  letter-spacing:-.01em;
 }
 @media(max-width:720px){.card-caption{font-size:1rem}}
-@media(max-height:580px){.card-caption{height:var(--card-caption-height,calc(1em * 1.4 * var(--card-caption-lines)))}}
-.card:hover .card-go{color:var(--blue);gap:12px}
-.card-go .arr{transition:transform .3s var(--ease)}
-.card:hover .card-go .arr{transform:translateX(4px)}
-
-/* entrance animation for inner elements — triggered on scroll */
-.card-logo,.card-caption,.card-go{
-  opacity:0;transform:translateY(24px);
-  transition:opacity .7s var(--ease-out),transform .7s var(--ease-out);
+.card-go .arr{transition:transform .36s var(--ease-out)}
+.card:focus-visible .card-go .arr{transform:translateX(5px)}
+@media(hover:hover) and (pointer:fine){
+  .card:hover .card-go .arr{transform:translateX(5px)}
+  .brand-nav svg{transition:transform .32s var(--ease-out)}
+  .brand-nav-prev:hover svg{transform:translateX(-2px)}
+  .brand-nav-next:hover svg{transform:translateX(2px)}
 }
-.card.in-view .card-logo{transition-delay:.1s}
-.card.in-view .card-caption{transition-delay:.24s}
-.card.in-view .card-go{transition-delay:.38s}
-.card.in-view .card-logo,
-.card.in-view .card-caption,
-.card.in-view .card-go{opacity:1;transform:none}
-@media (prefers-reduced-motion:reduce){
-  .card-logo,.card-caption,.card-go{transition:none;opacity:1;transform:none}
+/* One quiet entrance. Keep the track itself free for drag and snap transforms. */
+@media(prefers-reduced-motion:no-preference){
+  @keyframes brand-arrival{from{opacity:.68}to{opacity:1}}
+  .brand-stage{animation:brand-arrival .52s var(--ease-out)}
 }
-
 
 /* Cedoly: full-screen video with the shared brand overlay. */
 .card.cedoly{background:#061a24;color:#fff;scroll-margin-top:0}
-.card.cedoly::before{display:none}
 .cedoly .card-logo,.cedoly .card-caption,.cedoly .card-go{position:relative;z-index:2}
 .cedoly .card-logo img{filter:drop-shadow(0 4px 24px #00131f40)}
 .cedoly .card-caption{color:#f1f7f8;text-shadow:0 2px 16px #00111bb3}
@@ -421,7 +431,6 @@ body.menu-open .header{background:transparent;backdrop-filter:none;-webkit-backd
 
 /* Picking uses the shared video overlay and brand card dimensions. */
 .card.picking{background:#0B1220;color:#fff;scroll-margin-top:0}
-.card.picking::before{display:none}
 .picking .card-logo,.picking .card-caption,.picking .card-go{position:relative;z-index:2}
 .picking .card-logo img{filter:drop-shadow(0 2px 14px rgba(0,0,0,.4))}
 .picking .card-caption{text-shadow:0 2px 16px rgba(0,0,0,.7)}
@@ -575,7 +584,7 @@ body.menu-open .header{background:transparent;backdrop-filter:none;-webkit-backd
 }
 @media (prefers-reduced-motion:reduce){
   html{scroll-behavior:auto}
-  *,*::before,*::after{animation-duration:.001s !important;transition-duration:.001s !important}
+  *,*::before,*::after{animation:none !important;transition:none !important}
 }
 </style>
 <link rel="stylesheet" href="/analytics.css?v=20261006-consent">
@@ -667,6 +676,26 @@ body.menu-open .header{background:transparent;backdrop-filter:none;-webkit-backd
   </a>
       </div>
     </div>
+    <script>
+    // Arrange the initial neighbours while the deferred carousel code loads.
+    // Without that code the default list remains scrollable.
+    (function(){
+      var section=document.getElementById('brands'),id='';
+      try{id=decodeURIComponent(location.hash.slice(1));}catch(ignore){}
+      section.dataset.startCard=id;
+      document.addEventListener('DOMContentLoaded',function(){section.removeAttribute('data-start-card');});
+
+      // Observe natural text heights before paint. Only the grid row changes,
+      // so wrapping, zoom and font changes never require a forced measurement.
+      if(!window.ResizeObserver)return;
+      var track=section.querySelector('.brand-track'),heights=new Map();
+      var observer=new ResizeObserver(function(entries){
+        entries.forEach(function(entry){heights.set(entry.target,entry.contentRect.height);});
+        track.style.setProperty('--caption-height',Math.max(...heights.values())+'px');
+      });
+      track.querySelectorAll('.card-caption').forEach(function(caption){observer.observe(caption);});
+    })();
+    </script>
     <button class="brand-nav brand-nav-prev" type="button" aria-label="Brand precedente" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m14 5-7 7 7 7"/></svg></button>
     <button class="brand-nav brand-nav-next" type="button" aria-label="Brand successivo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m10 5 7 7-7 7"/></svg></button>
   </div>
@@ -1057,27 +1086,11 @@ body.menu-open .header{background:transparent;backdrop-filter:none;-webkit-backd
     else preference.addListener(updatePreference);
   })();
 
-  /* scroll reveal for cards */
-  var cards=document.querySelectorAll('.card');
-  if('IntersectionObserver' in window){
-    var cardObs=new IntersectionObserver(function(entries){
-      entries.forEach(function(en){
-        if(en.isIntersecting){en.target.classList.add('in-view');cardObs.unobserve(en.target);}
-      });
-    },{threshold:.35});
-    cards.forEach(function(c){cardObs.observe(c);});
-  }else{
-    cards.forEach(function(c){c.classList.add('in-view');});
-  }
-
-
-
-
 })();
 </script>
 <script src="/embla-carousel.umd.js?v=8.6.0" defer></script>
-<script src="/brand-videos.js?v=20261012-mobile-autoplay" defer></script>
-<script src="/brand-rail.js?v=20261004-centered-swipe" defer></script>
+<script src="/brand-videos.js?v=20261217-first-frame" defer></script>
+<script src="/brand-rail.js?v=20261217-stable-rail" defer></script>
 <script src="/contact.js?v=20260909" defer></script>
 </body>
 </html>

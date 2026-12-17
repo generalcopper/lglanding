@@ -58,6 +58,7 @@ function fixture({ reduced = false, hidden = false, observer = true } = {}) {
   }
   const videos = [new Video(), new Video(500)];
   document.querySelectorAll = () => videos;
+  document.querySelector = () => null;
   if (observer) {
     window.IntersectionObserver = true;
     io = {
@@ -65,7 +66,7 @@ function fixture({ reduced = false, hidden = false, observer = true } = {}) {
       send(video, ratio) { this.callback([{ target: video, isIntersecting: ratio > 0, intersectionRatio: ratio }]); }
     };
   }
-  const context = { window, document, Map, requestAnimationFrame: fn => { fn(); return 1; } };
+  const context = { window, document, Map, setTimeout, clearTimeout, requestAnimationFrame: fn => { fn(); return 1; } };
   if (observer) context.IntersectionObserver = class {
     constructor(callback) { io.callback = callback; return io; }
   };
@@ -159,4 +160,72 @@ test('cards use only native video previews with MP4 first and lazy sources', () 
     assert.doesNotMatch(video, /\scontrols(?:\s|=|>)/);
   }
   assert.ok(html.indexOf('/brand-videos.js?') < html.indexOf('/brand-rail.js?'));
+});
+
+test('waits for the initial rail and hash position before choosing video sources', async () => {
+  const f = fixture();
+  f.document.readyState = 'interactive';
+  f.start();
+  assert.ok(f.videos.every(v => !v.loads && !v.plays));
+  f.videos[0].left = -500;
+  f.videos[1].left = 0;
+  f.document.emit('DOMContentLoaded');
+  await settle();
+  assert.equal(f.videos[0].loads, 0);
+  assert.equal(f.videos[1].loads, 1);
+  assert.equal(f.videos[1].plays, 1);
+});
+
+test('blends out the still only after a frame, and never resets it on resume', async () => {
+  const f = fixture();
+  const video = f.videos[0], frames = new Map(), classes = new Set();
+  let still, sequence = 0;
+  video.poster = 'https://www.lgtrading.it/clip.webp';
+  video.nextElementSibling = {
+    style: { setProperty(name, value) { if (name === '--still') still = value; } },
+    classList: { add(name) { classes.add(name); } }
+  };
+  video.requestVideoFrameCallback = fn => { frames.set(++sequence, fn); return sequence; };
+  video.cancelVideoFrameCallback = id => frames.delete(id);
+  video.policyBlocked = true;
+  f.start(); await settle();
+  assert.equal(still, 'url("' + video.poster + '")');
+  assert.equal(frames.size, 0);
+  assert.equal(classes.size, 0);
+  f.gesture(); await settle();
+  assert.equal(frames.size, 1);
+  assert.equal(classes.size, 0, 'playing alone does not mean a frame was presented');
+  f.io.send(video, 0);
+  assert.equal(frames.size, 0, 'leaving the viewport cancels the pending frame');
+  video.policyBlocked = false;
+  f.io.send(video, 1); await settle();
+  assert.equal(frames.size, 1);
+  frames.get(sequence)();
+  frames.clear();
+  assert.ok(classes.has('has-frame'));
+  f.io.send(video, 0);
+  f.io.send(video, 1); await settle();
+  assert.equal(frames.size, 0);
+  assert.equal(video.loads, 1);
+  assert.ok(classes.has('has-frame'));
+});
+
+test('starts the selected clip before neighbours but never delays a gesture', async () => {
+  for (const gesture of [false, true]) {
+    const f = fixture();
+    const [side, active] = f.videos;
+    active.left = 0;
+    f.document.querySelector = () => active;
+    active.poster = '/still.webp';
+    active.nextElementSibling = { style: { setProperty() {} }, classList: { add() {} } };
+    let present;
+    active.requestVideoFrameCallback = fn => { present = fn; return 1; };
+    f.start(); await settle();
+    assert.equal(active.plays, 1);
+    assert.equal(side.loads, 0);
+    if (gesture) f.gesture();
+    else present();
+    assert.equal(side.plays, 1);
+    assert.equal(active.plays, 1);
+  }
 });
