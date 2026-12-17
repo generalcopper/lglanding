@@ -217,11 +217,18 @@ test('blocked, failed or offscreen clips cannot keep the loader open', async () 
   }
 });
 
-test('the initial loader uses the original smaller LG logo and one progress bar', () => {
+test('the initial loader uses the embedded LG mark and one progress bar', () => {
   const html = readFileSync(join(__dirname, '../public/index.html'), 'utf8');
   const dialog = html.match(/<dialog id="lg-loader"[^>]*>([\s\S]*?)<\/dialog>/)[1];
   const headerLogo = html.match(/<header[^>]*>[\s\S]*?<img src="([^"]+)"/)[1];
   assert.ok(dialog.includes('src="' + headerLogo + '"'));
+  const prefix = 'data:image/webp;base64,';
+  assert.ok(headerLogo.startsWith(prefix), 'the LG mark must be available without a request');
+  const bytes = Buffer.from(headerLogo.slice(prefix.length), 'base64');
+  assert.equal(bytes.toString('ascii', 0, 4), 'RIFF');
+  assert.equal(bytes.toString('ascii', 8, 12), 'WEBP');
+  assert.ok(bytes.length < 10000, 'keep the inline asset small');
+  assert.ok(!html.includes('/LG%20TRADING%20LOGO.%20trasp.webp'));
   assert.equal((dialog.match(/<img /g) || []).length, 1);
   assert.equal((dialog.match(/role="progressbar"/g) || []).length, 1);
   assert.match(dialog, /aria-valuenow="0"/);
@@ -229,6 +236,14 @@ test('the initial loader uses the original smaller LG logo and one progress bar'
   assert.equal(dialog.replace(/<[^>]*>/g, '').trim(), '');
   assert.doesNotMatch(html + script, /--still|has-frame|brand-arrival|card-video-overlay::before/);
   assert.match(html, /setTimeout\(finish,\d+\)/, 'a failed request must not lock the page');
+});
+
+test('home uses a small PNG for the browser icon to avoid decoding the full source during startup', () => {
+  const html = readFileSync(join(__dirname, '../public/index.html'), 'utf8');
+  const icon = html.match(/<link rel="icon"[^>]*href="([^"]+)"/)[1];
+  const bytes = readFileSync(join(__dirname, '../public', decodeURIComponent(icon)));
+  assert.equal(bytes.toString('ascii', 1, 4), 'PNG');
+  assert.ok(bytes.readUInt32BE(16) <= 256 && bytes.readUInt32BE(20) <= 256);
 });
 
 test('starts the selected clip before neighbours but never delays a gesture', async () => {
