@@ -205,20 +205,25 @@ html:has(#lg-loader[open]){overflow:hidden;scrollbar-gutter:stable}
 #lg-loader[open]{
   position:fixed;inset:0;z-index:11000;
   width:100%;height:100%;max-width:none;max-height:none;margin:0;
-  display:grid;place-content:center;justify-items:center;gap:24px;
+  display:grid;place-content:center;justify-items:center;gap:22px;
   padding:0;border:0;outline:0;background:#000;color:#fff;
   overflow:hidden;overscroll-behavior:contain;touch-action:none;
   transition:opacity .18s ease-out;
 }
 #lg-loader::backdrop{background:transparent}
-#lg-loader.closing{opacity:0}
-#lg-loader img{width:clamp(92px,10vw,120px);height:auto}
-.lg-spinner{
-  width:26px;height:26px;border:2px solid rgba(255,255,255,.2);
-  border-top-color:currentColor;border-right-color:currentColor;border-radius:50%;
-  animation:lg-spin .78s linear infinite;
+#lg-loader img{width:clamp(64px,6.25vw,80px);height:auto}
+.lg-progress{
+  width:min(52vw,clamp(144px,14vw,176px));height:3px;
+  overflow:hidden;border-radius:3px;background:var(--line);
 }
-@keyframes lg-spin{to{transform:rotate(1turn)}}
+.lg-progress::before{
+  content:"";display:block;width:100%;height:100%;border-radius:inherit;
+  background:var(--ink);transform:translate3d(var(--offset,-100%),0,0);
+  transition:transform .48s var(--ease);
+}
+/* Finish the line before revealing the page. */
+#lg-loader.closing{opacity:0;transition-delay:.14s}
+#lg-loader.closing .lg-progress::before{transition-duration:.14s}
 
 /* mobile menu */
 .mobile-nav{
@@ -580,14 +585,25 @@ body.menu-open .header{background:transparent;backdrop-filter:none;-webkit-backd
 <body>
 <dialog id="lg-loader" aria-label="Caricamento LG Trading" data-nosnippet>
   <img src="/LG%20TRADING%20LOGO.%20trasp.webp" width="4827" height="4018" fetchpriority="high" alt="">
-  <span class="lg-spinner" aria-hidden="true"></span>
+  <span class="lg-progress" role="progressbar" aria-label="Caricamento del sito" aria-valuenow="0"></span>
 </dialog>
 <script>
 (function(){
   var loader=document.getElementById('lg-loader');
   var fontSheet=document.getElementById('lg-fonts');
   var reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  var deadline,removal,closing=false;
+  var bar=loader.querySelector('.lg-progress');
+  var deadline,removal,closing=false,painted=false,progress=0;
+  function paintProgress(){
+    bar.style.setProperty('--offset',(progress-100)+'%');
+    bar.setAttribute('aria-valuenow',String(progress));
+  }
+  // These are startup milestones. They can complete in either order.
+  function advance(points){
+    if(closing || !loader.isConnected)return;
+    progress+=points;
+    if(painted)paintProgress();
+  }
   function remove(){
     fontSheet.onload=null;
     clearTimeout(deadline);
@@ -602,14 +618,18 @@ body.menu-open .header{background:transparent;backdrop-filter:none;-webkit-backd
     closing=true;
     fontSheet.onload=null;
     clearTimeout(deadline);
+    progress=100;
+    paintProgress();
     if(reduced || document.hidden){remove();return;}
-    loader.addEventListener('transitionend',remove,{once:true});
+    loader.addEventListener('transitionend',function(event){
+      if(event.target===loader && event.propertyName==='opacity')remove();
+    });
     loader.classList.add('closing');
-    removal=setTimeout(remove,240);
+    removal=setTimeout(remove,380);
   }
 
   // Never trap visitors behind a failed script, stalled stream or restored tab.
-  deadline=setTimeout(finish,2600);
+  deadline=setTimeout(finish,2460);
   window.addEventListener('pagehide',remove);
   loader.addEventListener('cancel',remove,{once:true});
   if(loader.showModal)loader.showModal();
@@ -617,11 +637,16 @@ body.menu-open .header{background:transparent;backdrop-filter:none;-webkit-backd
   document.body.classList.add('is-loading');
 
   function delay(ms){return new Promise(function(done){setTimeout(done,ms);});}
-  var minimum=delay(reduced?0:380);
+  // Start at zero even if all the page assets are already cached.
+  requestAnimationFrame(function(){
+    requestAnimationFrame(function(){painted=true;advance(16);});
+  });
+  var minimum=delay(reduced?0:240);
   var frames=new Promise(function(done){
     document.addEventListener('lg:cards-ready',done,{once:true});
-  });
+  }).then(function(){advance(34);});
   document.addEventListener('DOMContentLoaded',function(){
+    advance(20);
     // Never wait on lazy images in the footer or cards beyond the viewport.
     var logos=Array.from(document.querySelectorAll('#lg-loader img,.card-logo img'));
     var decoded=logos.filter(function(img){
@@ -630,7 +655,8 @@ body.menu-open .header{background:transparent;backdrop-filter:none;-webkit-backd
     }).map(function(img){
       if(img.decode)return img.decode().catch(function(){});
     });
-    Promise.all([minimum,frames].concat(decoded)).then(function(){
+    var images=Promise.all(decoded).then(function(){advance(20);});
+    Promise.all([minimum,frames,images]).then(function(){
       // A late external stylesheet must not reflow an already visible card.
       fontSheet.onload=null;
       requestAnimationFrame(function(){

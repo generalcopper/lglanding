@@ -217,13 +217,15 @@ test('blocked, failed or offscreen clips cannot keep the loader open', async () 
   }
 });
 
-test('the initial loader uses the original header logo and a single spinner', () => {
+test('the initial loader uses the original smaller LG logo and one progress bar', () => {
   const html = readFileSync(join(__dirname, '../public/index.html'), 'utf8');
   const dialog = html.match(/<dialog id="lg-loader"[^>]*>([\s\S]*?)<\/dialog>/)[1];
   const headerLogo = html.match(/<header[^>]*>[\s\S]*?<img src="([^"]+)"/)[1];
   assert.ok(dialog.includes('src="' + headerLogo + '"'));
   assert.equal((dialog.match(/<img /g) || []).length, 1);
-  assert.equal((dialog.match(/class="lg-spinner"/g) || []).length, 1);
+  assert.equal((dialog.match(/role="progressbar"/g) || []).length, 1);
+  assert.match(dialog, /aria-valuenow="0"/);
+  assert.doesNotMatch(html, /lg-spin/);
   assert.equal(dialog.replace(/<[^>]*>/g, '').trim(), '');
   assert.doesNotMatch(html + script, /--still|has-frame|brand-arrival|card-video-overlay::before/);
   assert.match(html, /setTimeout\(finish,\d+\)/, 'a failed request must not lock the page');
