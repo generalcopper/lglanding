@@ -5,6 +5,7 @@ import {
   MeshBasicMaterial, MeshStandardMaterial, NoToneMapping, PerspectiveCamera, PlaneGeometry, Raycaster, Scene, SRGBColorSpace,
   Texture, Vector2, VideoTexture, WebGLRenderer
 } from 'three';
+import { surfaceRatio, qualityStep } from './resolution.js';
 import { BRANDS, FLOOR, RADIUS, ROUTES, SIZE, artwork, shape } from './brands.js';
 import { LEAN, clamp, smooth, mod, loadImage, colorTexture, fill, faceGeometry, bodyGeometry, fitSurface, studio } from './slab.js';
 
@@ -51,7 +52,7 @@ export function createRing({ section, stage, canvas, cards, reduced, onReady, on
     const art = tex(new CanvasTexture(document.createElement('canvas')));
     const mark = tex(new Texture()), markColor = b.logoOnColor ? tex(new Texture()) : mark; mark.minFilter = markColor.minFilter = LinearMipmapLinearFilter;
     const objects = b.layers.map(() => tex(new Texture()));
-    return { ...b, card, video, poster, still, clip, art, mark, markColor, objects, live: false };
+    return { ...b, card, video, poster, still, clip, art, mark, markColor, objects, live: false, lastFrame: 0, lastVersion: -1, manual: false };
   });
 
 
@@ -115,13 +116,14 @@ export function createRing({ section, stage, canvas, cards, reduced, onReady, on
   /* ---------- stato ---------- */
   let pos = 4, vel = 0, target = 4, lean = 0, dragging = false, moved = 0, lastX = 0, lastT = 0, pxStep = 260;
   let ready = false, running = false, visible = true, raf = 0, prev = null, auto = 0, hover = false;
-  let walk = 0, dpr = 1, slow = 0, frames = 0, width = 0, height = 0, current = -1, echoOn = true;
+  let walk = 0, dpr = 1, ceiling = 1, slow = 0, frames = 0, width = 0, height = 0, current = -1, echoOn = true;
 
   function resize() {
     const w = canvas.clientWidth || 1, h = canvas.clientHeight || 1;
     if (w === width && h === height) return false;
     width = w; height = h;
-    dpr = Math.min(window.devicePixelRatio || 1, w < 720 ? 2 : 1.75, Math.sqrt(4.2e6 / (w * h)));
+    ceiling = dpr = surfaceRatio(w, h, window.devicePixelRatio);
+    frames = slow = 0;
     fitSurface(renderer, w, h, dpr);
     const aspect = width / height, portrait = aspect < 1.05;
     // In verticale il blocco centrale occupa quasi tutta la larghezza; in orizzontale domina l'altezza.
@@ -148,24 +150,50 @@ export function createRing({ section, stage, canvas, cards, reduced, onReady, on
       if (m.pick) m.pick.emissiveIntensity = reduced.matches ? .5 : .16 + .5 * Math.exp(-Math.max(0, turn * 1.15 - 1) * 1.1) * (turn * 1.15 >= .97 ? 1 : 0);
     });
     if (s.film && s.src.live !== s.filmLive) {
-      s.filmLive = s.src.live; [s.main, s.echo].forEach(m => { m.front.emissiveMap = s.src.live ? s.src.clip : s.src.poster; });
+      s.filmLive = s.src.live; [s.main, s.echo].forEach(m => { m.front.emissiveMap = s.src.live ? s.src.clip : s.src.poster; m.front.needsUpdate = true; });
     }
   }
 
   // Si decodificano solo i filmati dei blocchi vicini: gli altri restano sull'ultimo fotogramma.
   function near() {
+    // The video elements live in the caption list. Its visibility is unrelated
+    // to which faces the camera actually sees.
+    const limit = width && width < height ? 1.35 : 2.5;
+    let changed = false;
     sources.forEach(src => {
-      const on = slabs.some(s => s.film && s.src === src && Math.abs(mod(s.i - pos + SLOTS / 2, SLOTS) - SLOTS / 2) < 2.5);
-      if (src.near !== on) { src.near = on; src.card.classList.toggle('is-far', !on); }
+      const on = slabs.some(s => s.film && s.src === src && Math.abs(mod(s.i - pos + SLOTS / 2, SLOTS) - SLOTS / 2) < limit);
+      if (src.near !== on) {
+        changed = true;
+        src.near = on;
+        src.card.classList.toggle('is-far', !on);
+      }
     });
+    const center = slabs[mod(Math.round(pos), SLOTS)];
+    const film = center.film ? center.src.id : '';
+    if (section.dataset.film !== film) { section.dataset.film = film; changed = true; }
+    if (changed) window.lgRefreshBrandVideos?.();
   }
-  near();
 
   function draw() {
     if (!ready) return;
     near();
     sources.forEach(s => {
-      const v = s.video; if (v.readyState >= 2 && !v.paused && v.videoWidth) s.live = true;
+      const v = s.video;
+      if (!s.near || v.readyState < 2 || v.paused || !v.videoWidth) return;
+      // Some mobile browsers advance the clock but do not deliver compositor
+      // callbacks to a video used only as a texture. Keep that texture fresh.
+      const callback = s.clip.version !== s.lastVersion;
+      if (callback) s.manual = false;
+      const elapsed = Math.abs(v.currentTime - s.lastFrame);
+      if (!s.live || callback || elapsed >= (s.manual ? .032 : .10)) {
+        if (!s.live || !callback) {
+          s.clip.needsUpdate = true;
+          s.manual = !callback;
+        }
+        s.lastFrame = v.currentTime;
+        s.lastVersion = s.clip.version;
+        s.live = true;
+      }
     });
     slabs.forEach(s => { let d = mod(s.i - pos + SLOTS / 2, SLOTS) - SLOTS / 2; s.off = d; place(s, d * STEP); });
     renderer.render(scene, camera);
@@ -186,11 +214,20 @@ export function createRing({ section, stage, canvas, cards, reduced, onReady, on
     if (!dragging && !hover && !reduced.matches && !focusInside() && !document.body.classList.contains('menu-open')) {
       auto += dt * 1000; if (auto > AUTO) { auto = 0; target = Math.round(target) + 1; }
     } else auto = 0;
-    // Su computer lenti si riduce la risoluzione, poi si toglie il riflesso.
-    frames++; slow += dt; if (frames === 50) {
-      const ms = slow / 50 * 1000; frames = 0; slow = 0;
-      if (window.lgFixedQuality) { /* usato solo nelle prove */ } else if (ms > 27 && dpr > .8) { dpr = Math.max(.75, dpr * .8); fitSurface(renderer, width, height, dpr); }
-      else if (ms > 34 && echoOn) echoOn = false;
+    // Evaluate a sustained sample and restore detail when the load falls.
+    frames++; slow += dt;
+    if (frames === 90) {
+      const ms = slow / frames * 1000;
+      frames = slow = 0;
+      if (!window.lgFixedQuality) {
+        const next = qualityStep(dpr, ceiling, ms);
+        if (next !== dpr) {
+          dpr = next;
+          fitSurface(renderer, width, height, dpr);
+        }
+        if (ms > 39) echoOn = false;
+        else if (ms < 28) echoOn = true;
+      }
     }
     draw();
     if (reduced.matches && pos === target && vel === 0) { running = false; return; }

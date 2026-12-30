@@ -10,8 +10,8 @@
   const mobile = matchMedia('(max-width:900px)');
   const clamp = t => Math.max(0, Math.min(1, t));
   const smooth = t => t * t * (3 - 2 * t);
-  const playing = new Set(), states = [];
-  let frame = 0, near = false, size = 1, line = 0, position = null, last = null, dirty = true;
+  const states = [];
+  let frame = 0, near = false, size = 1, line = 0, dirty = true;
   let sections = [];
 
   function measure() {
@@ -30,11 +30,10 @@
 
   function cursor() {
     const y = scrollY + line;
-    // One curve crosses the boundary between two texts. Hold each image
-    // steady while reading, with no abrupt stop halfway through the turn.
+    // The reel rests while reading and follows the scroll directly through each turn.
     for (let i = 1; i < sections.length; i++) {
       const edge = sections[i].top;
-      const half = .30 * Math.min(sections[i - 1].height, sections[i].height);
+      const half = .22 * Math.min(sections[i - 1].height, sections[i].height);
       if (y <= edge + half) return i - 1 + smooth(clamp(.5 + (y - edge) / (2 * half)));
     }
     return sections.length - 1;
@@ -42,55 +41,46 @@
   function prepare(v) {
     if (!v || !v.dataset.src || motion.matches || document.hidden) return;
     v.preload = 'metadata';
-    v.muted = true;
+    v.muted = v.defaultMuted = v.playsInline = true;
+    v.setAttribute('webkit-playsinline', '');
     v.src = v.dataset.src;
     delete v.dataset.src;
   }
-  function playback(v, active) {
-    if (!v || playing.has(v) === active) return;
-    if (active) {
-      prepare(v);
-      playing.add(v);
-      const play = v.play();
-      if (play) play.catch(() => {}); // The poster stays visible if autoplay is unavailable.
-    } else {
-      playing.delete(v);
-      v.pause();
-    }
+  function playback(v, active, primary = false) {
+    if (!v) return;
+    if (active) prepare(v);
+    if (window.lgSetWorkVideo) window.lgSetWorkVideo(v, active, primary);
+    else if (!active && !v.paused) v.pause();
+    else if (active && v.paused) v.play()?.catch(() => {});
   }
   function stop() {
     if (frame) cancelAnimationFrame(frame);
     frame = 0;
-    last = null;
-    position = null;
     media.forEach(v => playback(v, false));
   }
-  function draw(time) {
+  function draw() {
     frame = 0;
     if (!near || document.hidden) return;
     if (dirty) measure();
-    const target = cursor();
-    const elapsed = last == null ? 16.67 : Math.max(0, Math.min(48, time - last));
-    if (motion.matches || position == null || Math.abs(target - position) > 1.15) position = target;
-    else position += (target - position) * (1 - Math.exp(-elapsed / 54));
-    if (Math.abs(position - target) < .0008) position = target;
-    const current = motion.matches ? Math.round(position) : position;
+    const at = cursor();
+    const current = motion.matches ? Math.round(at) : at;
+    // The original 78-degree drum. Adjacent faces meet edge to edge, with
+    // a small white gap. No transparency, scaling, or motion after scrolling.
+    const radius = (size / (2 * Math.tan(39 * Math.PI / 180)) + 4).toFixed(2);
     panels.forEach((el, i) => {
       const d = Math.max(-1, Math.min(1, i - current)), off = Math.abs(d);
       if (states[i] !== d) {
         states[i] = d;
-        const alpha = 1 - smooth(clamp((off - .40) / .56));
-        el.style.opacity = alpha.toFixed(3);
-        el.style.visibility = alpha > 0 ? 'visible' : 'hidden';
-        el.style.transform = d && !motion.matches
-          ? 'translate3d(0,' + (d * 66).toFixed(3) + '%, ' + (-off * size * .20).toFixed(2) + 'px) rotateX(' + (-d * 38).toFixed(2) + 'deg) scale(' + (1 - off * .09).toFixed(4) + ')'
+        el.style.visibility = off < 1 ? 'visible' : 'hidden';
+        el.style.transform = d && off < 1
+          ? 'translateZ(-' + radius + 'px) rotateX(' + (-d * 78).toFixed(3) + 'deg) translateZ(' + radius + 'px)'
           : 'none';
       }
-      playback(media[i], !motion.matches && off < .9);
+      playback(media[i], !motion.matches && off < .84, i === Math.round(current));
     });
-    if (!navigator.connection?.saveData) prepare(media[Math.round(current) + 1]);
-    last = position === target ? null : time;
-    if (last !== null) schedule();
+    if (!navigator.connection?.saveData && (current > 0 || sections[0].top - scrollY < innerHeight)) {
+      prepare(media[Math.round(current) + 1]);
+    }
   }
   function schedule() {
     if (near && !document.hidden && !frame) frame = requestAnimationFrame(draw);

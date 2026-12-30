@@ -12,6 +12,7 @@ const modules = readdirSync('public/lg3d').filter(name => name.endsWith('.js')).
 const files = [...coreFiles, 'brand-videos.js', 'lavora-con-noi.html',
   'bionee-vetrina-1.webp', 'bionee-vetrina-2.webp', 'bionee-vetrina-3.webp',
   'candidatura.js', 'card-bionee.mp4', 'card-bionee.webp',
+  'card-bionee-hd.mp4', 'card-ilovepaghe-hd.mp4', 'card-cedoly-hd.mp4', 'card-picking-hd.mp4',
   'card-cedoly.mp4', 'card-cedoly.webp', 'card-ilovepaghe.mp4',
   'card-ilovepaghe.webp', 'card-picking.mp4', 'card-picking.webp',
   'cosa-facciamo.js', 'geist-latin.woff2', 'ilovepaghe-su-bianco.mp4',

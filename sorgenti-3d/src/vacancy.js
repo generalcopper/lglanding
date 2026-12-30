@@ -4,6 +4,7 @@ import {
   CanvasTexture, Group, LinearMipmapLinearFilter, Mesh, MeshBasicMaterial, MeshStandardMaterial, NoToneMapping, PerspectiveCamera, PlaneGeometry, PointLight,
   Raycaster, Scene, SRGBColorSpace, Texture, Vector2, Vector3, WebGLRenderer
 } from 'three';
+import { surfaceRatio } from './resolution.js';
 import { scrollLoop } from './vacancy-loop.js';
 import { RADIUS, ROUTES, SIZE, artwork, shape } from './brands.js';
 import { bodyGeometry, clamp, colorTexture, faceGeometry, fill, fitSurface, loadImage, smooth, studio } from './slab.js';
@@ -66,7 +67,7 @@ export async function createVacancy({ canvas, track, reduced, lines, note, onMov
     const w = canvas.clientWidth || 1, h = canvas.clientHeight || 1;
     if (w === width && h === height) return false;
     width = w; height = h;
-    fitSurface(renderer, w, h, Math.min(devicePixelRatio || 1, w < 720 ? 2 : 1.75, Math.sqrt(4e6 / (w * h))));
+    fitSurface(renderer, w, h, surfaceRatio(w, h, devicePixelRatio));
     // Stessa inquadratura dell'anello in home: blocchi in alto, titolo sotto.
     const aspect = width / height, tall = aspect < 1.05, share = tall ? clamp(H / (W / (aspect * .62)), .3, .5) : clamp(.5 + (aspect - 1.6) * .02, .47, .52), dist = tall ? RADIUS + .6 : RADIUS + 1.25;
     camera.fov = 2 * Math.atan(H / share / 2 / dist) * 180 / Math.PI; camera.aspect = aspect; from.set(0, tall ? -.5 : -.3, dist - RADIUS); aim.set(0, tall ? -.98 : -.52, -RADIUS); camera.updateProjectionMatrix(); return true;

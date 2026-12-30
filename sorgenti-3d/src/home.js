@@ -43,16 +43,8 @@ if (document.documentElement.classList.contains('has-ring')) {
 
   const section = document.getElementById('numeri'), out = section.querySelector('[data-count]');
   soon(section, '110% 0px', async () => {
-    const facts = section.querySelector('.day-facts');
-    let previous;
     const done = n => {
       out.textContent = number.format(n);
-      const t = Math.max(0, Math.min(1, (n - 840) / 160));
-      const reveal = (t * t * (3 - 2 * t)).toFixed(3);
-      if (reveal !== previous) {
-        facts.style.setProperty('--reveal', reveal);
-        previous = reveal;
-      }
       section.classList.toggle('is-complete', n === 1000);
     };
     try { const { createParcels } = await import('./parcels.js'); createParcels({ canvas: document.getElementById('parcelCanvas'), track: section, reduced, onCount: done }); section.classList.add('is-live'); }

@@ -277,7 +277,7 @@ test('starts the selected clip before neighbours but never delays a gesture', as
     const f = fixture();
     const [side, active] = f.videos;
     active.left = 0;
-    f.document.querySelector = () => active;
+    f.document.querySelector = selector => selector === '.card.is-current .card-video' ? active : null;
     let present;
     active.requestVideoFrameCallback = fn => { present = fn; return 1; };
     f.start(); await settle();
@@ -414,4 +414,78 @@ test('all headers use the small logo, one script and the same font before layout
     assert.match(html.split('</head>')[0], /font-family:'Geist';src:url\('data:font\/woff2;base64,/);
   }
   assert.equal(sources.size, 1);
+});
+
+test('a refused work clip gets a real-gesture retry, then pauses when its panel leaves', async () => {
+  const f = fixture();
+  const button = { hidden: true };
+  f.document.querySelector = s => s === '#workPlay' ? button : null;
+  f.start();
+  const clip = new f.Video();
+  clip.policyBlocked = true;
+  f.window.lgSetWorkVideo(clip, true, true);
+  await settle();
+  assert.equal(clip.plays, 1);
+  assert.equal(button.hidden, false);
+  for (let i = 0; i < 10; i++) f.window.lgSetWorkVideo(clip, true, true);
+  assert.equal(clip.plays, 1);
+  f.gesture();
+  await settle();
+  assert.equal(clip.paused, false);
+  assert.equal(button.hidden, true);
+  f.window.lgSetWorkVideo(clip, false, false);
+  f.gesture();
+  assert.equal(clip.paused, true);
+  assert.equal(clip.plays, 2);
+});
+
+test('unexpected media suspension recovers once, and leaving cancels recovery', async () => {
+  const f = fixture();
+  f.start();
+  const clip = new f.Video();
+  clip.currentTime = 0;
+  f.window.lgSetWorkVideo(clip, true, true);
+  await settle();
+  clip.pause();
+  await new Promise(resolve => setTimeout(resolve, 240));
+  assert.equal(clip.plays, 2);
+  assert.equal(clip.paused, false);
+  clip.pause();
+  await new Promise(resolve => setTimeout(resolve, 240));
+  assert.equal(clip.plays, 2, 'Never fight a persistent policy in a retry loop');
+  f.gesture();
+  clip.currentTime = 1;
+  clip.pause();
+  f.window.lgSetWorkVideo(clip, false, false);
+  await new Promise(resolve => setTimeout(resolve, 240));
+  assert.equal(clip.plays, 3);
+  assert.equal(clip.paused, true);
+});
+
+test('phone sharpness is stable at 30 Hz, with bounded and reversible GPU adaptation', async () => {
+  const { surfaceRatio, qualityStep } = await import('../sorgenti-3d/src/resolution.js');
+  const ceiling = surfaceRatio(390, 540, 3);
+  assert.equal(ceiling, 3);
+  let dpr = ceiling;
+  for (let i = 0; i < 20; i++) dpr = qualityStep(dpr, ceiling, 1000 / 30);
+  assert.equal(dpr, 3);
+  for (let i = 0; i < 20; i++) dpr = qualityStep(dpr, ceiling, 47);
+  assert.equal(dpr, 2);
+  for (let i = 0; i < 20; i++) dpr = qualityStep(dpr, ceiling, 1000 / 60);
+  assert.equal(dpr, 3);
+  assert.ok(surfaceRatio(820, 1180, 3) ** 2 * 820 * 1180 <= 2800001);
+});
+
+test('both clip sizes stream with an MP4 index at the start and no audio track', () => {
+  for (const id of ['bionee', 'ilovepaghe', 'cedoly', 'picking']) {
+    for (const suffix of ['', '-hd']) {
+      const file = 'card-' + id + suffix + '.mp4';
+      const data = readFileSync(join(__dirname, '../public', file));
+      const moov = data.indexOf('moov'), mdat = data.indexOf('mdat');
+      assert.ok(moov > 0 && mdat > moov && mdat < 65536, file);
+      const index = data.subarray(moov, mdat);
+      assert.equal(index.includes('soun'), false);
+      assert.ok(index.includes('avc1'));
+    }
+  }
 });
