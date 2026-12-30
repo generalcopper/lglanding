@@ -1,5 +1,12 @@
+// Fila di card: usata quando le card 3D non sono disponibili (vedi la cartella lg3d).
 (function(){
   'use strict';
+  var started=false;
+  window.lgStartRail=function(){if(!started){started=true;startRail();}};
+  var brands=document.getElementById('brands');
+  if(brands&&!brands.classList.contains('is-ring'))window.lgStartRail();
+
+function startRail(){
   var section=document.getElementById('brands');
   if(!section)return;
   var pin=section.querySelector('.brand-pin');
@@ -300,4 +307,5 @@
   motion.addEventListener('change',manual);desktop.addEventListener('change',manual);
   measure();
   window.addEventListener('pageshow',function(event){if(event.persisted)measure();});
+}
 })();

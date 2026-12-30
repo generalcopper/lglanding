@@ -208,10 +208,10 @@ test('Escape rejects an undecided banner and cancels edits to an existing choice
 });
 
 test('all served pages expose the same current consent controls and legal links', () => {
-  for (const page of ['index','privacy-policy','cookie-policy','404']) {
+  for (const page of ['index','lavora-con-noi','privacy-policy','cookie-policy','404']) {
     const html=fs.readFileSync(__dirname + '/../public/'+page+'.html','utf8');
     assert.match(html,/\/analytics\.css\?v=20261006-consent/);
-    assert.match(html,/\/analytics\.js\?v=20261006-consent/);
+    assert.match(html,/\/analytics\.js\?v=20261231/);
     assert.match(html,/href="\/privacy-policy"/);
     assert.match(html,/href="\/cookie-policy"/);
   }

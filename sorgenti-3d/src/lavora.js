@@ -1,0 +1,12 @@
+import { createVacancy } from './vacancy.js';
+
+const root = document.documentElement, reduced = matchMedia('(prefers-reduced-motion: reduce)'), hero = document.querySelector('.vacancy');
+if (hero && root.classList.contains('has-ring')) requestAnimationFrame(() => setTimeout(() => {
+  createVacancy({
+    canvas: document.getElementById('vacancyCanvas'), track: hero, reduced, lines: hero.dataset.lines.split('|'), note: hero.dataset.note.split('|'),
+    onMove: p => { hero.style.setProperty('--p', p.toFixed(3)); hero.classList.toggle('is-moving', p > .36); },
+    onWhite: on => { hero.classList.toggle('is-white', on); dispatchEvent(new Event('scroll')); },
+    onPick: () => hero.querySelector('a[href="#posizione"]').click(),
+    onReady: () => hero.classList.add('is-live')
+  }).catch(() => root.classList.remove('has-ring'));
+}, 0));

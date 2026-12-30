@@ -1,0 +1,7 @@
+{
+  "name": "lg-3d",
+  "private": true,
+  "type": "module",
+  "scripts": { "build": "node compila.js" },
+  "devDependencies": { "esbuild": "0.28.2", "three": "0.188.0" }
+}

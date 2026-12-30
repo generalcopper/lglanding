@@ -1,11 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
+import { validateContact } from '../handler.js';
 import { readFileSync } from 'node:fs';
 
 const source = readFileSync(new URL('../../../public/contact.js', import.meta.url), 'utf8');
 
-function setup(action, fetchImpl) {
+const application = readFileSync(new URL('../../../public/candidatura.js', import.meta.url), 'utf8');
+
+function setup(action, fetchImpl, applying = false) {
   let now = 1800000000000;
   function element() {
     const attributes = new Map();
@@ -24,8 +27,9 @@ function setup(action, fetchImpl) {
     };
   }
   const values = { referente: 'Test LG Trading', email: 'test@example.com', telefono: '+39 123 456 7890', messaggio: 'Richiesta di informazioni.' };
+  if (applying) values.linkedin = '';
   const fields = Object.entries(values).map(([name, value]) => {
-    const field = Object.assign(element(), { id: name, name, value, maxLength: 2000, type: name === 'email' ? 'email' : 'text' });
+    const field = Object.assign(element(), { id: name, name, value, required: name !== 'linkedin', maxLength: 2000, type: name === 'email' ? 'email' : 'text' });
     const wrapper = element();
     const hint = element();
     wrapper.querySelector = () => hint;
@@ -39,13 +43,14 @@ function setup(action, fetchImpl) {
   const message = element();
   success.querySelector = selector => selector === 'h3' ? heading : message;
   const form = Object.assign(element(), { action, elements: { ...Object.fromEntries(fields.map(field => [field.name, field])), website: { value: '' } }, querySelector: () => button, querySelectorAll: () => fields });
+  if (applying) form.dataset = { role: 'Account Executive SaaS' };
   const location = {};
   const context = vm.createContext({
-    document: { getElementById: id => ({ contactForm: form, formSuccess: success, formError: error }[id]) },
+    document: { getElementById: id => ({ contactForm: form, formSuccess: success, formError: error, applyForm: form, applySuccess: success, applyError: error }[id]) },
     window: { location, matchMedia: () => ({ matches: true }) },
     Date: { now: () => now }, AbortController, setTimeout, clearTimeout, fetch: fetchImpl
   });
-  vm.runInContext(source, context);
+  vm.runInContext(applying ? application : source, context);
   now += 5000;
   return { form, button, error, success, heading, message, location, fields, submit: () => form.listeners.submit({ preventDefault() {} }) };
 }
@@ -82,4 +87,46 @@ test('cloud success appears only after confirmed acceptance; repeated clicks sen
   await submission;
   assert.equal(page.success.classList.contains('show'), true);
   assert.equal(page.heading.textContent, 'Richiesta inviata');
+});
+
+test('job applications use the same validated contact path, with an optional LinkedIn profile', async () => {
+  const careers = readFileSync(new URL('../../../public/lavora-con-noi.html', import.meta.url), 'utf8');
+  const home = readFileSync(new URL('../../../public/index.html', import.meta.url), 'utf8');
+  const endpoint = home.match(/<form id="contactForm" action="([^"]+)"/)[1];
+  assert.ok(careers.includes('id="applyForm" data-role="Account Executive SaaS" action="' + endpoint + '"'));
+  for (const linkedin of ['', 'https://www.linkedin.com/in/example/']) {
+    const calls = [];
+    const page = setup(endpoint, async (url, options) => {
+      calls.push({ url, contact: validateContact(JSON.parse(options.body)) });
+      return { ok: true, json: async () => ({ ok: true }) };
+    }, true);
+    page.form.elements.linkedin.value = linkedin;
+    page.form.elements.messaggio.value = 'A'.repeat(1700);
+    await Promise.all([page.submit(), page.submit()]);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].url, endpoint);
+    const prefix = 'CANDIDATURA: Account Executive SaaS\n' + (linkedin ? 'LinkedIn: ' + linkedin + '\n' : '') + '\n';
+    assert.equal(calls[0].contact.messaggio, prefix + 'A'.repeat(1700));
+    assert.equal(page.form.hidden, true);
+    assert.equal(page.success.classList.contains('show'), true);
+  }
+});
+
+test('applications reject invalid profiles and allow retry without losing text', async () => {
+  let calls = 0;
+  const page = setup('https://contacts.example/api/contact', async () => {
+    calls++;
+    return { ok: false, json: async () => ({ ok: false, error: 'rate_limited' }) };
+  }, true);
+  page.form.elements.linkedin.value = 'https://linkedin.com.example.org/in/example/';
+  await page.submit();
+  assert.equal(calls, 0);
+  assert.equal(page.form.elements.linkedin.getAttribute('aria-invalid'), 'true');
+  page.form.elements.linkedin.value = '';
+  await page.submit();
+  assert.equal(calls, 1);
+  assert.equal(page.error.hidden, false);
+  assert.equal(page.button.disabled, false);
+  assert.equal(page.form.elements.messaggio.value, 'Richiesta di informazioni.');
+  assert.equal(page.success.classList.contains('show'), false);
 });

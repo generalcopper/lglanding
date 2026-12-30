@@ -1,13 +1,30 @@
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, readdirSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim();
 const sha256 = value => createHash('sha256').update(value).digest('hex');
-const pages = ['index.html', 'privacy-policy.html', 'cookie-policy.html', '404.html'];
-const coreFiles = [...pages, 'analytics.js', 'analytics.css', 'brand-rail.js'];
-const files = [...coreFiles, 'brand-videos.js'];
+const legacyPages = ['index.html', 'privacy-policy.html', 'cookie-policy.html', '404.html'];
+const pages = [...legacyPages, 'lavora-con-noi.html'];
+const coreFiles = [...legacyPages, 'analytics.js', 'analytics.css', 'brand-rail.js'];
+const modules = readdirSync('public/lg3d').filter(name => name.endsWith('.js')).sort();
+const files = [...coreFiles, 'brand-videos.js', 'lavora-con-noi.html',
+  'bionee-vetrina-1.webp', 'bionee-vetrina-2.webp', 'bionee-vetrina-3.webp',
+  'candidatura.js', 'card-bionee.mp4', 'card-bionee.webp',
+  'card-cedoly.mp4', 'card-cedoly.webp', 'card-ilovepaghe.mp4',
+  'card-ilovepaghe.webp', 'card-picking.mp4', 'card-picking.webp',
+  'cosa-facciamo.js', 'geist-latin.woff2', 'ilovepaghe-su-bianco.mp4',
+  'ilovepaghe-su-bianco.webp', 'lavora-con-noi-telefono.webp', 'lavora-con-noi.webp',
+  'logo-lg-trading.webp', 'ludovico-giarola.webp', 'monogramma-lg.webp',
+  'og-lavora-con-noi.jpg', 'og-lgtrading.jpg', 'oggetto-bionee.webp',
+  'oggetto-cedoly.webp', 'oggetto-ilovepaghe-1.webp', 'oggetto-ilovepaghe-2.webp',
+  'picking-logo-su-arancio.webp', 'simbolo-bionee.webp', 'simbolo-cedoly.webp',
+  'simbolo-ilovepaghe.webp', 'simbolo-picking.webp', 'sito-bionee.webp',
+  'sito-ilovepaghe.webp',
+  ...modules.map(name => 'lg3d/' + name)
+];
+for (const name of files) assert.ok(existsSync('public/' + name), 'Missing release file: ' + name);
 const cards = ['bionee', 'ilovepaghe', 'cedoly', 'picking'];
 const html = readFileSync('public/index.html', 'utf8');
 const actualCards = [...html.matchAll(/<a id="([^"]+)" class="card /g)].map(match => match[1]);
@@ -18,7 +35,7 @@ for (const card of cards) {
 for (const page of pages) {
   const content = readFileSync('public/' + page, 'utf8');
   assert.ok(!/^(<<<<<<<|=======|>>>>>>>)/m.test(content), 'Unresolved merge conflict');
-  assert.ok(content.includes('/analytics.js?v=20261006-consent'), 'Missing current consent script');
+  assert.ok(content.includes('/analytics.js?v=20261231'), 'Missing current consent script');
   assert.ok(content.includes('/analytics.css?v=20261006-consent'), 'Missing current consent style');
   for (const match of content.matchAll(/\b(?:src|href|poster|data-src)="(\/[^"#]+)"/g)) {
     const pathname = decodeURIComponent(new URL(match[1], 'https://www.lgtrading.it').pathname);
@@ -34,7 +51,7 @@ assert.equal(process.env.GITHUB_REF, 'refs/heads/main', 'Only main may deploy pr
 const commit = git('rev-parse', 'HEAD');
 assert.equal(commit, process.env.GITHUB_SHA, 'The workflow must deploy its exact commit');
 assert.equal(git('ls-remote', 'origin', 'refs/heads/main').split(/\s+/)[0], commit, 'A newer main commit exists; stale deploy blocked');
-execFileSync('git', ['diff', '--exit-code', 'HEAD', '--', 'public', 'firebase.json', 'scripts', '.github']);
+execFileSync('git', ['diff', '--exit-code', 'HEAD', '--', 'public', 'firebase.json', 'scripts', 'sorgenti-3d', '.github']);
 
 const base = 'https://www.lgtrading.it';
 async function get(pathname) {
@@ -57,7 +74,10 @@ if (response.status === 404) {
 assert.match(previous.sourceCommit, /^[a-f0-9]{40}$/, 'Invalid production commit');
 execFileSync('git', ['merge-base', '--is-ancestor', previous.sourceCommit, commit]);
 const previousPaths = new Set(git('ls-tree', '-r', '--name-only', previous.sourceCommit, '--', 'public').split('\n'));
-await Promise.all(files.map(async name => {
+// Also verify previously published chunks whose content hashes have changed.
+const verify = new Set([...files, ...Object.keys(previous.files)]);
+await Promise.all([...verify].map(async name => {
+  assert.match(name, /^(?:lg3d\/)?[a-zA-Z0-9_-]+\.[a-zA-Z0-9]+$/, 'Unexpected release path');
   if (!previous.files[name]) {
     assert.ok(!previousPaths.has('public/' + name), 'Missing fingerprint for existing production file: ' + name);
     return;

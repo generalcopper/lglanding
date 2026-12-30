@@ -7,7 +7,7 @@
   var loaded = false;
   var panel, opener, expiryTimer, preferencesButton;
   var choice = readChoice();
-  var allowedPaths = {'/': 'LG Trading SRL', '/privacy-policy': 'Privacy Policy — LG Trading SRL', '/cookie-policy': 'Cookie Policy — LG Trading SRL'};
+  var allowedPaths = {'/': 'LG Trading SRL', '/privacy-policy': 'Privacy Policy — LG Trading SRL', '/cookie-policy': 'Cookie Policy — LG Trading SRL', '/lavora-con-noi': 'Lavora con noi — LG Trading SRL'};
   var path = location.pathname.replace(/\.html$/, '').replace(/\/$/, '') || '/';
   if (path === '/index') path = '/';
   window['ga-disable-' + measurementId] = true;

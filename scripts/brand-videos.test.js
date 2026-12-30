@@ -150,10 +150,10 @@ test('extra carousel cards join lifecycle tracking and detach cleanly', async ()
 });
 test('cards use only native video previews with MP4 first and lazy sources', () => {
   const html = readFileSync(join(__dirname, '../public/index.html'), 'utf8');
-  const videos = [...html.matchAll(/<video\b[^>]*>[\s\S]*?<\/video>/g)].map(m => m[0]);
+  const videos = [...html.matchAll(/<video\b[^>]*\bclass="card-video"[^>]*>[\s\S]*?<\/video>/g)].map(m => m[0]);
   assert.equal(videos.length, 4);
   assert.doesNotMatch(html, /card-video-poster|\.card-video\.is-playing/);
-  assert.doesNotMatch(html, /\.card-video\{[^}]*opacity/);
+  assert.doesNotMatch(html, /^\s*\.card-video\{[^}]*opacity/m);
   for (const video of videos) {
     assert.match(video, /poster="[^"]+\.webp"/);
     assert.match(video, /muted loop playsinline webkit-playsinline/);
@@ -217,37 +217,51 @@ test('blocked, failed or offscreen clips cannot keep the loader open', async () 
   }
 });
 
-test('the initial loader uses the embedded LG mark and one progress bar', () => {
+test('home opens without a blocking loader and uses a small LG logo', () => {
   const html = readFileSync(join(__dirname, '../public/index.html'), 'utf8');
-  const dialog = html.match(/<dialog id="lg-loader"[^>]*>([\s\S]*?)<\/dialog>/)[1];
+  assert.doesNotMatch(html, /id="lg-loader"|role="progressbar"|lg-spin/);
   const headerLogo = html.match(/<header[^>]*>[\s\S]*?<img src="([^"]+)"/)[1];
-  assert.ok(dialog.includes('src="' + headerLogo + '"'));
-  const prefix = 'data:image/webp;base64,';
-  assert.ok(headerLogo.startsWith(prefix), 'the LG mark must be available without a request');
-  const bytes = Buffer.from(headerLogo.slice(prefix.length), 'base64');
+  assert.equal(headerLogo, '/logo-lg-trading.webp');
+  const bytes = readFileSync(join(__dirname, '../public', headerLogo));
   assert.equal(bytes.toString('ascii', 0, 4), 'RIFF');
   assert.equal(bytes.toString('ascii', 8, 12), 'WEBP');
-  assert.ok(bytes.length < 10000, 'keep the inline asset small');
-  assert.ok(!html.includes('/LG%20TRADING%20LOGO.%20trasp.webp'));
-  assert.equal((dialog.match(/<img /g) || []).length, 1);
-  assert.equal((dialog.match(/role="progressbar"/g) || []).length, 1);
-  assert.match(dialog, /aria-valuenow="0"/);
-  assert.doesNotMatch(html, /lg-spin/);
-  assert.equal(dialog.replace(/<[^>]*>/g, '').trim(), '');
+  assert.ok(bytes.length < 10000);
   assert.doesNotMatch(html + script, /--still|has-frame|brand-arrival|card-video-overlay::before/);
-  assert.match(html, /setTimeout\(finish,\d+\)/, 'a failed request must not lock the page');
 });
 
-test('the progress sweep keeps moving through the media deadline and finishes before fading', () => {
+test('both 3D scenes preload the built module and retain their failure paths', () => {
+  for (const page of ['index', 'lavora-con-noi']) {
+    const html = readFileSync(join(__dirname, '../public', page + '.html'), 'utf8');
+    const entry = html.match(/<script type="module" src="(\/lg3d\/[^"]+\.js)" onerror="([^"]+)"/);
+    assert.ok(entry);
+    assert.ok(html.includes('rel="modulepreload" href="' + entry[1] + '"'));
+    assert.match(entry[2], page === 'index' ? /lgRingFallback/ : /remove\('has-ring'\)/);
+    assert.match(html, /getContext\('webgl2'/);
+    assert.ok(readFileSync(join(__dirname, '../public', entry[1])).length);
+  }
   const html = readFileSync(join(__dirname, '../public/index.html'), 'utf8');
-  const deadlineMs = Number(html.match(/setTimeout\(finish,(\d+)\)/)[1]);
-  const sweepMs = Number(html.match(/animation:lg-flow ([\d.]+)s/)[1]) * 1000;
-  const finishMs = Number(html.match(/--fill-time:([\d.]+)s/)[1]) * 1000;
-  assert.ok(sweepMs > deadlineMs + finishMs, 'the background motion must outlast the slowest load');
-  const closing = html.match(/#lg-loader\.closing > \*\{([^}]+)\}/)[1];
-  assert.ok(closing.includes('var(--fill-time)'), 'fade only after the remaining track has closed');
-  const loaderScript = html.split('</dialog>')[1].split('</script>')[0];
-  assert.ok(!loaderScript.includes('--offset'), 'milestones must not restart the visible fill');
+  assert.match(html, /window\.lgPrepareRail\(\)/);
+  assert.match(html, /window\.lgRestoreClips\(\)/);
+  assert.match(html, /window\.lgStartRail\(\)/);
+  for (const id of ['bionee', 'ilovepaghe', 'cedoly', 'picking']) {
+    const clip = join(__dirname, '../public/card-' + id);
+    assert.equal(readFileSync(clip + '.mp4').toString('ascii', 4, 8), 'ftyp');
+    assert.equal(readFileSync(clip + '.webp').toString('ascii', 8, 12), 'WEBP');
+  }
+});
+
+test('each work section has media and keeps its videos lazy, silent and inline', () => {
+  const html = readFileSync(join(__dirname, '../public/index.html'), 'utf8');
+  assert.equal((html.match(/class="work-item"/g) || []).length, 5);
+  assert.equal((html.match(/class="work-media"/g) || []).length, 5);
+  const videos = html.split('id="cosa-facciamo"')[1].split('</section>')[0].match(/<video\b[^>]*>/g);
+  assert.equal(videos.length, 3);
+  for (const video of videos) {
+    assert.match(video, /data-src="[^"]+\.mp4"/);
+    assert.match(video, /muted loop playsinline/);
+    assert.match(video, /preload="none"/);
+    assert.doesNotMatch(video, /\ssrc=|\sautoplay/);
+  }
 });
 
 test('home uses a small PNG for the browser icon to avoid decoding the full source during startup', () => {
