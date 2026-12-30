@@ -289,3 +289,48 @@ test('starts the selected clip before neighbours but never delays a gesture', as
     assert.equal(active.plays, 1);
   }
 });
+
+test('careers zoom returns from white after scrolling to the offer, even on a delayed first frame', async () => {
+  const { vacancyLoop } = await import('../sorgenti-3d/src/vacancy-loop.js');
+  const pending = [], reduced = { matches: false };
+  let target = 1, position = 1, time = 0, visible = true;
+  const wake = vacancyLoop({
+    initial: 1, progress: () => target, canRun: () => visible, reduced,
+    request: callback => pending.push(callback),
+    paint(value, dt) {
+      assert.ok(dt >= 0 && dt <= .05);
+      assert.ok(value >= 0 && value <= 1);
+      position = value;
+      wake(); // A header or visibility callback cannot start another loop mid-frame.
+    }
+  });
+  const frame = timestamp => {
+    assert.equal(pending.length, 1);
+    pending.shift()(timestamp);
+  };
+  wake();
+  frame(0);
+  assert.equal(pending.length, 0);
+  for (let i = 0; i < 5; i++) {
+    target = 0;
+    wake(); wake();
+    frame(time);
+    assert.ok(position < 1);
+    frame(time - 1);
+    for (let j = 0; j < 65; j++) frame(time += 17);
+    assert.equal(position, 0);
+    target = 1;
+    for (let j = 0; j < 90 && pending.length; j++) frame(time += 17);
+    assert.equal(position, 1);
+    assert.equal(pending.length, 0);
+  }
+  visible = false;
+  wake();
+  assert.equal(pending.length, 0);
+  visible = true;
+  reduced.matches = true;
+  target = 0;
+  wake(); frame(time);
+  assert.equal(position, 0);
+  assert.equal(pending.length, 0);
+});

@@ -4,6 +4,7 @@ import {
   CanvasTexture, Group, LinearMipmapLinearFilter, Mesh, MeshBasicMaterial, MeshStandardMaterial, NoToneMapping, PerspectiveCamera, PlaneGeometry, PointLight,
   Raycaster, Scene, SRGBColorSpace, Texture, Vector2, Vector3, WebGLRenderer
 } from 'three';
+import { vacancyLoop } from './vacancy-loop.js';
 import { RADIUS, ROUTES, SIZE, artwork, shape } from './brands.js';
 import { LEAN, bodyGeometry, clamp, colorTexture, faceGeometry, fill, loadImage, smooth, studio } from './slab.js';
 
@@ -56,7 +57,7 @@ export async function createVacancy({ canvas, track, reduced, lines, note, onMov
   });
   const hit = new Mesh(new PlaneGeometry(W, H), new MeshBasicMaterial({ visible: false })); hit.position.z = -RADIUS + FORWARD; scene.add(hit);
 
-  let width = 0, height = 0, raf = 0, prev = 0, visible = true, life = reduced.matches ? 9 : 0, now = 0, px = 0, tx = 0, walk = 0, white = null, turn = 0;
+  let width = 0, height = 0, visible = true, now = progress(), life = reduced.matches || now > 0 ? 9 : 0, px = 0, tx = 0, walk = 0, white = null, turn = 0;
   const from = new Vector3(), aim = new Vector3();
   function resize() {
     width = canvas.clientWidth || 1; height = canvas.clientHeight || 1; renderer.setPixelRatio(Math.min(devicePixelRatio || 1, width < 720 ? 2 : 1.75, Math.sqrt(4e6 / (width * height)))); renderer.setSize(width, height, false);
@@ -76,16 +77,34 @@ export async function createVacancy({ canvas, track, reduced, lines, note, onMov
     camera.lookAt(px * .22 * (1 - level), camera.position.y + (aim.y - from.y) * (1 - level), aim.z); renderer.render(scene, camera);
     onMove(now); canvas.style.visibility = now > .995 ? 'hidden' : ''; const w = now > .93; if (w !== white) { white = w; onWhite(w); }
   }
-  function tick(time) {
-    raf = 0; if (!visible || document.hidden) return; const dt = Math.min(.05, (time - prev) / 1000 || .016); prev = time; life += dt; walk = (walk + dt * .55) % 5;
-    const to = progress(); now += (to - now) * (1 - Math.exp(-dt * 9)); if (Math.abs(to - now) < .0004) now = to; px += (tx - px) * (1 - Math.exp(-dt * 4)); turn = -px * .03; draw();
-    if (!reduced.matches && now < 1) raf = requestAnimationFrame(tick);
-  }
-  const wake = () => { if (visible && !raf && !document.hidden) { prev = performance.now(); raf = requestAnimationFrame(tick); } };
+  const wake = vacancyLoop({
+    initial: now, progress, reduced, canRun: () => visible && !document.hidden,
+    paint(position, dt) {
+      now = position;
+      life = reduced.matches ? 9 : life + dt;
+      walk = (walk + dt * .55) % 5;
+      px += (tx - px) * (1 - Math.exp(-dt * 4));
+      turn = -px * .03;
+      draw();
+    }
+  });
   const ray = new Raycaster(), n = new Vector2(), over = e => { const b = canvas.getBoundingClientRect(); n.set((e.clientX - b.left) / b.width * 2 - 1, 1 - (e.clientY - b.top) / b.height * 2); ray.setFromCamera(n, camera); return ray.intersectObject(hit).length > 0; };
   canvas.addEventListener('pointermove', e => { if (e.pointerType !== 'mouse' || reduced.matches) return; tx = e.clientX / innerWidth * 2 - 1; canvas.style.cursor = over(e) ? 'pointer' : ''; wake(); });
   canvas.addEventListener('click', e => { if (over(e)) onPick(); });
-  addEventListener('scroll', wake, { passive: true }); new IntersectionObserver(e => { visible = e[0].isIntersecting; wake(); }).observe(canvas); document.addEventListener('visibilitychange', wake);
+  addEventListener('scroll', wake, { passive: true });
+  addEventListener('pageshow', wake);
+  reduced.addEventListener('change', wake);
+  document.addEventListener('visibilitychange', wake);
+  // Observe the section even when the canvas itself disappears at the end of the zoom.
+  new IntersectionObserver(entries => {
+    visible = entries[entries.length - 1].isIntersecting;
+    wake();
+  }).observe(track);
   canvas.addEventListener('webglcontextlost', e => e.preventDefault());
-  now = progress(); resize(); if (renderer.compileAsync) await renderer.compileAsync(scene, camera); new ResizeObserver(resize).observe(canvas); onReady(); wake();
+  canvas.addEventListener('webglcontextrestored', wake);
+  resize();
+  if (renderer.compileAsync) await renderer.compileAsync(scene, camera);
+  new ResizeObserver(() => { resize(); wake(); }).observe(canvas);
+  onReady();
+  wake();
 }
