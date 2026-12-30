@@ -264,6 +264,18 @@ test('each work section has media and keeps its videos lazy, silent and inline',
   }
 });
 
+test('both browser thumbnails use three fixed controls without tiling the toolbar on mobile', () => {
+  const html = readFileSync(join(__dirname, '../public/index.html'), 'utf8');
+  assert.equal((html.match(/class="site"/g) || []).length, 2);
+  const rules = [...html.matchAll(/\.site::before\s*\{([^}]+)\}/g)].map(match => match[1]);
+  const toolbar = rules.join('\n');
+  assert.match(toolbar, /border-radius:\s*50%/);
+  assert.doesNotMatch(toolbar, /background-size|gradient\(/);
+  const shadows = [...toolbar.matchAll(/box-shadow:\s*([^;]+)/g)];
+  assert.equal(shadows.length, 1);
+  assert.equal(shadows[0][1].split(',').length, 2);
+});
+
 test('home uses a small PNG for the browser icon to avoid decoding the full source during startup', () => {
   const html = readFileSync(join(__dirname, '../public/index.html'), 'utf8');
   const icon = html.match(/<link rel="icon"[^>]*href="([^"]+)"/)[1];
