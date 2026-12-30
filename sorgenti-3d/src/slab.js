@@ -1,7 +1,8 @@
 // Il blocco LG: volume stondato, smusso, curvatura e luce. Lo usano l'anello, il ritratto e lo scaffale.
 import {
-  BackSide, BoxGeometry, BufferGeometry, Color, Float32BufferAttribute, Mesh, MeshBasicMaterial, PlaneGeometry, PMREMGenerator, Scene, SRGBColorSpace, Vector2
+  BufferGeometry, CompressedCubeTexture, DataUtils, Float32BufferAttribute, HalfFloatType, LinearMipmapLinearFilter, RGBAFormat, SRGBColorSpace, Vector2
 } from 'three';
+import radiance from './studio.bin';
 
 export const LEAN = Math.tan(9.5 * Math.PI / 180);          // inclinazione del logo LG
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -106,14 +107,34 @@ export function shape(material, u, { H, line = false }) {
   return material;
 }
 
-export function studio(renderer) {
-  const s = new Scene();
-  const panel = (w, h, x, y, z, i, c = '#ffffff') => {
-    const m = new Mesh(new PlaneGeometry(w, h), new MeshBasicMaterial({ color: new Color(c).multiplyScalar(i), side: 2 }));
-    m.position.set(x, y, z); m.lookAt(0, 0, 0); s.add(m);
-  };
-  s.add(new Mesh(new BoxGeometry(40, 40, 40), new MeshBasicMaterial({ color: '#07080b', side: BackSide })));
-  panel(16, 3.2, 0, 11, 4, 9); panel(2.2, 14, -13, 3, 7, 7); panel(2.2, 14, 13, 3, 7, 7); panel(20, 5, 0, 6, 16, 1.6, '#cfe0ff');
-  const p = new PMREMGenerator(renderer), t = p.fromScene(s, 0.02).texture; p.dispose(); return t;
+// Static HDR lighting from bake-studio.mjs. Three r188 expects all six mip
+// slots. The two sharpest levels are unreachable with our roughness >= .24.
+export function studio() {
+  const values = Uint16Array.from({ length: 256 }, (_, i) => DataUtils.toHalfFloat(10 * (i / 255) ** 3));
+  const empty = new Uint16Array(256 * 256 * 4);
+  let index = 0;
+  const faces = Array.from({ length: 6 }, () => {
+    const mipmaps = [256, 128, 64, 32, 16, 8].map(width => {
+      const length = width * width * 4;
+      const data = width > 64 ? empty.subarray(0, length) : new Uint16Array(length);
+      if (width <= 64) for (let i = 0; i < length; i += 4) {
+        data[i] = values[radiance[index++]];
+        data[i + 1] = values[radiance[index++]];
+        data[i + 2] = values[radiance[index++]];
+        data[i + 3] = 0x3c00;
+      }
+      return { data, width, height: width };
+    });
+    return { width: 256, height: 256, mipmaps };
+  });
+  const map = new CompressedCubeTexture(faces, RGBAFormat, HalfFloatType);
+  map.minFilter = LinearMipmapLinearFilter;
+  map.isPMREMTexture = true;
+  map.needsUpdate = true;
+  return map;
 }
 
+// One buffer allocation per actual size change. Resizing clears WebGL.
+export function fitSurface(renderer, w, h, ratio) {
+  renderer.setDrawingBufferSize(w, h, ratio);
+}

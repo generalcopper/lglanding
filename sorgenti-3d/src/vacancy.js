@@ -6,7 +6,7 @@ import {
 } from 'three';
 import { vacancyLoop } from './vacancy-loop.js';
 import { RADIUS, ROUTES, SIZE, artwork, shape } from './brands.js';
-import { LEAN, bodyGeometry, clamp, colorTexture, faceGeometry, fill, loadImage, smooth, studio } from './slab.js';
+import { bodyGeometry, clamp, colorTexture, faceGeometry, fill, fitSurface, loadImage, smooth, studio } from './slab.js';
 
 const { W, H } = SIZE, STEP = Math.PI / 8, FORWARD = .72;
 // Nessun prodotto in scena: solo i colori e il monogramma LG.
@@ -25,13 +25,16 @@ function poster(lines, note) {
 }
 
 export async function createVacancy({ canvas, track, reduced, lines, note, onMove, onWhite, onPick, onReady }) {
-  if (document.fonts) await Promise.all([document.fonts.load('500 178px Geist'), document.fonts.load('400 54px Geist')]).catch(() => {});
-  const symbol = await loadImage('/monogramma-lg.webp');
+  const [symbol] = await Promise.all([
+    loadImage('/monogramma-lg.webp'),
+    document.fonts?.load('500 178px Geist').catch(() => {}),
+    document.fonts?.load('400 54px Geist').catch(() => {})
+  ]);
 
   const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
   renderer.setClearColor(0x000000, 1); renderer.outputColorSpace = SRGBColorSpace; renderer.toneMapping = NoToneMapping;
-  const scene = new Scene(), camera = new PerspectiveCamera(32, 2, .02, 60), rig = new Group(), mirror = new Group(); scene.environment = studio(renderer); scene.add(rig, mirror); mirror.scale.y = -1; mirror.position.y = -H - .05;
-  const lamp = new PointLight('#ffffff', 0, 9, 1.3); lamp.position.set(0, .1, -RADIUS + FORWARD + .9); scene.add(lamp);
+  const scene = new Scene(), camera = new PerspectiveCamera(32, 2, .02, 60), rig = new Group(), mirror = new Group(); scene.environment = studio(); scene.add(rig, mirror); mirror.scale.y = -1; mirror.position.y = -H - .05;
+  const lamp = new PointLight('#ffffff', 7, 9, 1.3); lamp.position.set(0, .1, -RADIUS + FORWARD + .9); scene.add(lamp);
   const face = faceGeometry(SIZE), body = bodyGeometry(SIZE), tex = image => { const t = colorTexture(new Texture(), renderer); t.minFilter = LinearMipmapLinearFilter; fill(t, image); return t; };
   const art = Object.fromEntries(Object.entries(TONES).map(([k, t]) => [k, { ...t, color: tex(artwork(t, symbol, .2)) }]));
   const words = new CanvasTexture(poster(lines, note)); colorTexture(words, renderer); words.minFilter = LinearMipmapLinearFilter;
@@ -57,31 +60,45 @@ export async function createVacancy({ canvas, track, reduced, lines, note, onMov
   });
   const hit = new Mesh(new PlaneGeometry(W, H), new MeshBasicMaterial({ visible: false })); hit.position.z = -RADIUS + FORWARD; scene.add(hit);
 
-  let width = 0, height = 0, visible = true, now = progress(), life = reduced.matches || now > 0 ? 9 : 0, px = 0, tx = 0, walk = 0, white = null, turn = 0;
+  let width = 0, height = 0, visible = true, now = 0, px = 0, tx = 0, walk = 0, white = null, turn = 0;
   const from = new Vector3(), aim = new Vector3();
   function resize() {
-    width = canvas.clientWidth || 1; height = canvas.clientHeight || 1; renderer.setPixelRatio(Math.min(devicePixelRatio || 1, width < 720 ? 2 : 1.75, Math.sqrt(4e6 / (width * height)))); renderer.setSize(width, height, false);
+    const w = canvas.clientWidth || 1, h = canvas.clientHeight || 1;
+    if (w === width && h === height) return false;
+    width = w; height = h;
+    fitSurface(renderer, w, h, Math.min(devicePixelRatio || 1, w < 720 ? 2 : 1.75, Math.sqrt(4e6 / (w * h))));
     // Stessa inquadratura dell'anello in home: blocchi in alto, titolo sotto.
     const aspect = width / height, tall = aspect < 1.05, share = tall ? clamp(H / (W / (aspect * .62)), .3, .5) : clamp(.5 + (aspect - 1.6) * .02, .47, .52), dist = tall ? RADIUS + .6 : RADIUS + 1.25;
-    camera.fov = 2 * Math.atan(H / share / 2 / dist) * 180 / Math.PI; camera.aspect = aspect; from.set(0, tall ? -.5 : -.3, dist - RADIUS); aim.set(0, tall ? -.98 : -.52, -RADIUS); camera.updateProjectionMatrix(); draw();
+    camera.fov = 2 * Math.atan(H / share / 2 / dist) * 180 / Math.PI; camera.aspect = aspect; from.set(0, tall ? -.5 : -.3, dist - RADIUS); aim.set(0, tall ? -.98 : -.52, -RADIUS); camera.updateProjectionMatrix(); return true;
   }
   function progress() { if (reduced.matches) return 0; const b = track.getBoundingClientRect(); return clamp(-b.top / Math.max(1, b.height - innerHeight * 1.5), 0, 1); } // l'ultima mezza finestra serve al testo che sale sul bianco
   function draw() {
-    const go = Math.pow(now, 1.25), level = smooth(clamp(now * 1.7, 0, 1)), blank = smooth(clamp((now - .3) / .32, 0, 1)), light = smooth(clamp((life - 1) / .8, 0, 1));
+    const go = Math.pow(now, 1.25), level = smooth(clamp(now * 1.7, 0, 1)), blank = smooth(clamp((now - .3) / .32, 0, 1));
     slabs.forEach(({ at, id, parts }) => {
-      const e = 1 - smooth(clamp(life / 1.25 - Math.abs(at) * .16 - (id ? 0 : .28), 0, 1)), a = at * STEP + Math.sign(at) * .06 + (id ? turn : 0) + e * .5 * (id ? 1 : 0), r = RADIUS - (id ? 0 : FORWARD) + e * 3;
-      parts.forEach(({ g, u }) => { g.visible = e < .995; g.position.set(Math.sin(a) * r, 0, -Math.cos(a) * r); g.rotation.y = -a; u.uLean.value = e * LEAN; u.uShade.value = (id ? 1 - .4 * smooth(clamp((Math.abs(at) - 1) / 1.6, 0, 1)) : (.1 + .9 * light) * (u.uMirror.value ? .4 : 1)) * (1 - e * .9); if (u.uPulse) u.uPulse.value = reduced.matches ? 1 : ((walk - at + 4) % 5) * 1.15; if (g.words) g.words.material.opacity = 1 - blank; });
+      // Preserve the exact framing and glyph size until the visitor scrolls.
+      const a = at * STEP + Math.sign(at) * .06 + (id ? turn : 0), r = RADIUS - (id ? 0 : FORWARD);
+      parts.forEach(({ g, u }) => {
+        g.position.set(Math.sin(a) * r, 0, -Math.cos(a) * r);
+        g.rotation.y = -a;
+        u.uShade.value = id ? 1 - .4 * smooth(clamp((Math.abs(at) - 1) / 1.6, 0, 1)) : (u.uMirror.value ? .4 : 1);
+        u.uPulse.value = reduced.matches ? 1 : ((walk - at + 4) % 5) * 1.15;
+        if (g.words) g.words.material.opacity = 1 - blank;
+      });
     });
-    lamp.intensity = 7 * light;
     const near = -RADIUS + FORWARD + .12; camera.position.set(px * .22 * (1 - level), from.y * (1 - level) + .0 * level, from.z + (near - from.z) * go);
     camera.lookAt(px * .22 * (1 - level), camera.position.y + (aim.y - from.y) * (1 - level), aim.z); renderer.render(scene, camera);
     onMove(now); canvas.style.visibility = now > .995 ? 'hidden' : ''; const w = now > .93; if (w !== white) { white = w; onWhite(w); }
   }
+  // Finish compilation and draw the settled first frame before the fade.
+  resize();
+  if (renderer.compileAsync) await renderer.compileAsync(scene, camera);
+  resize();
+  now = progress();
+  draw();
   const wake = vacancyLoop({
     initial: now, progress, reduced, canRun: () => visible && !document.hidden,
     paint(position, dt) {
       now = position;
-      life = reduced.matches ? 9 : life + dt;
       walk = (walk + dt * .55) % 5;
       px += (tx - px) * (1 - Math.exp(-dt * 4));
       turn = -px * .03;
@@ -102,9 +119,7 @@ export async function createVacancy({ canvas, track, reduced, lines, note, onMov
   }).observe(track);
   canvas.addEventListener('webglcontextlost', e => e.preventDefault());
   canvas.addEventListener('webglcontextrestored', wake);
-  resize();
-  if (renderer.compileAsync) await renderer.compileAsync(scene, camera);
-  new ResizeObserver(() => { resize(); wake(); }).observe(canvas);
+  new ResizeObserver(() => { if (resize()) { draw(); wake(); } }).observe(canvas);
   onReady();
   wake();
 }

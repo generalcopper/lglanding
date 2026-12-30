@@ -3,10 +3,10 @@
 import {
   BoxGeometry, BufferGeometry, CanvasTexture, Color, Float32BufferAttribute, Group, LinearFilter, LinearMipmapLinearFilter, Mesh,
   MeshBasicMaterial, MeshStandardMaterial, NoToneMapping, PerspectiveCamera, PlaneGeometry, Raycaster, Scene, SRGBColorSpace,
-  Texture, TextureLoader, Vector2, VideoTexture, WebGLRenderer
+  Texture, Vector2, VideoTexture, WebGLRenderer
 } from 'three';
 import { BRANDS, FLOOR, RADIUS, ROUTES, SIZE, artwork, shape } from './brands.js';
-import { LEAN, clamp, smooth, mod, loadImage, colorTexture, fill, faceGeometry, bodyGeometry, studio } from './slab.js';
+import { LEAN, clamp, smooth, mod, loadImage, colorTexture, fill, faceGeometry, bodyGeometry, fitSurface, studio } from './slab.js';
 
 const { W, H } = SIZE;
 const SLOTS = 16, STEP = Math.PI * 2 / SLOTS;
@@ -38,19 +38,20 @@ export function createRing({ section, stage, canvas, cards, reduced, onReady, on
   const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
   renderer.setClearColor(0x000000, 1); renderer.outputColorSpace = SRGBColorSpace; renderer.toneMapping = NoToneMapping;
   const scene = new Scene(), camera = new PerspectiveCamera(32, 2, .1, 60), rig = new Group(), mirror = new Group();
-  scene.environment = studio(renderer); scene.add(rig, mirror); mirror.scale.y = -1; mirror.position.y = -H - .05;
+  scene.environment = studio(); scene.add(rig, mirror); mirror.scale.y = -1; mirror.position.y = -H - .05;
 
-  const store = rackGeometries(), face = faceGeometry(SIZE), body = bodyGeometry(SIZE), hitGeo = new PlaneGeometry(W, H), loader = new TextureLoader();
+  const store = rackGeometries(), face = faceGeometry(SIZE), body = bodyGeometry(SIZE), hitGeo = new PlaneGeometry(W, H);
   const tex = t => colorTexture(t, renderer);
   const sources = BRANDS.map(b => {
     const card = document.getElementById(b.id), video = card.querySelector('video');
     const cover = tex;   // i filmati delle card sono già nel formato del blocco
-    const poster = cover(loader.load(video.getAttribute('poster')));
+    const poster = cover(new Texture());
+    const still = loadImage(video.getAttribute('poster')).then(image => fill(poster, image));
     const clip = cover(new VideoTexture(video)); clip.generateMipmaps = false; clip.minFilter = clip.magFilter = LinearFilter;
     const art = tex(new CanvasTexture(document.createElement('canvas')));
     const mark = tex(new Texture()), markColor = b.logoOnColor ? tex(new Texture()) : mark; mark.minFilter = markColor.minFilter = LinearMipmapLinearFilter;
     const objects = b.layers.map(() => tex(new Texture()));
-    return { ...b, card, video, poster, clip, art, mark, markColor, objects, live: false };
+    return { ...b, card, video, poster, still, clip, art, mark, markColor, objects, live: false };
   });
 
 
@@ -85,11 +86,11 @@ export function createRing({ section, stage, canvas, cards, reduced, onReady, on
     slabs.push({ i, src, film, main, echo, hit });
   }
 
-  Promise.all(sources.map(async s => {
+  const assets = sources.map(async s => {
     const [symbol, logo, ...things] = await Promise.all([s.symbol, s.logo, ...s.layers.map(l => l.src)].map(loadImage));
     fill(s.art, artwork(s, symbol));
     fill(s.mark, logo);
-    if (s.logoOnColor) { fill(s.markColor, await loadImage(s.logoOnColor)); }
+    if (s.logoOnColor) fill(s.markColor, await loadImage(s.logoOnColor));
     // Il piano del logo ha le proporzioni reali del marchio e sta sospeso davanti al blocco.
     things.forEach((img, n) => { fill(s.objects[n], img); });
     slabs.filter(b => b.src === s).forEach(b => [b.main, b.echo].forEach(m => {
@@ -100,17 +101,28 @@ export function createRing({ section, stage, canvas, cards, reduced, onReady, on
         q.translate(0, l.y === undefined ? FLOOR + l.h / 2 : l.y, l.z); o.geometry.dispose(); o.geometry = q; o.visible = true;
       });
     }));
-  })).then(async () => { resize(); slabs.forEach(s => { s.main.g.visible = true; }); if (renderer.compileAsync) await renderer.compileAsync(scene, camera); draw(performance.now()); introOn = true; if (reduced.matches) intro = 1; onReady(); wake(); }).catch(onFail);
+  });
+  Promise.all([...assets, ...sources.map(s => s.still)]).then(async () => {
+    resize();
+    if (renderer.compileAsync) await renderer.compileAsync(scene, camera);
+    resize();
+    ready = true;
+    draw();
+    onReady();
+    wake();
+  }).catch(onFail);
 
   /* ---------- stato ---------- */
   let pos = 4, vel = 0, target = 4, lean = 0, dragging = false, moved = 0, lastX = 0, lastT = 0, pxStep = 260;
-  let running = false, visible = true, raf = 0, prev = 0, auto = 0, hover = false, intro = reduced.matches ? 1 : 0, introOn = false;
+  let ready = false, running = false, visible = true, raf = 0, prev = null, auto = 0, hover = false;
   let walk = 0, dpr = 1, slow = 0, frames = 0, width = 0, height = 0, current = -1, echoOn = true;
 
   function resize() {
-    width = canvas.clientWidth || 1; height = canvas.clientHeight || 1;
-    dpr = Math.min(window.devicePixelRatio || 1, width < 720 ? 2 : 1.75, Math.sqrt(4.2e6 / (width * height)));
-    renderer.setPixelRatio(dpr); renderer.setSize(width, height, false);
+    const w = canvas.clientWidth || 1, h = canvas.clientHeight || 1;
+    if (w === width && h === height) return false;
+    width = w; height = h;
+    dpr = Math.min(window.devicePixelRatio || 1, w < 720 ? 2 : 1.75, Math.sqrt(4.2e6 / (w * h)));
+    fitSurface(renderer, w, h, dpr);
     const aspect = width / height, portrait = aspect < 1.05;
     // In verticale il blocco centrale occupa quasi tutta la larghezza; in orizzontale domina l'altezza.
     const tall = portrait ? clamp(H / (W / (aspect * .62)), .3, .74) : clamp(.565 + (aspect - 1.6) * .02, .53, .6);
@@ -119,19 +131,19 @@ export function createRing({ section, stage, canvas, cards, reduced, onReady, on
     camera.position.set(0, portrait ? .22 : .3, dist - RADIUS); camera.lookAt(0, portrait ? -.02 : -.02, -RADIUS);
     camera.updateProjectionMatrix();
     pxStep = STEP * RADIUS / (H / tall) * height;
+    return true;
   }
 
   function place(s, a) {
     const f = smooth(clamp(1 - Math.abs(a) / STEP, 0, 1)), k = 1 - f;
     const open = Math.sign(a) * .03 * smooth(clamp(Math.abs(a) / STEP, 0, 1));   // i vicini fanno spazio
-    const enter = 1 - smooth(clamp(intro * 1.5 - Math.abs(a) * .28, 0, 1));
-    const ang = a + open + enter * .5, r = RADIUS - .82 * f + enter * 3.2;
-    const shade = (1 - .38 * smooth(clamp((Math.abs(a) - STEP * .6) / 1.1, 0, 1))) * (1 - enter);
+    const ang = a + open, r = RADIUS - .82 * f;
+    const shade = (1 - .38 * smooth(clamp((Math.abs(a) - STEP * .6) / 1.1, 0, 1)));
     [s.main, s.echo].forEach(m => {
-      m.g.visible = Math.abs(a) < 1.62 && enter < .995 && (m !== s.echo || echoOn);
+      m.g.visible = Math.abs(a) < 1.62 && (m !== s.echo || echoOn);
       if (!m.g.visible) return;
       m.g.position.set(Math.sin(ang) * r, 0, -Math.cos(ang) * r); m.g.rotation.y = -ang;
-      m.u.uBend.value = Math.max(.0008, k / RADIUS); m.u.uLean.value = lean + enter * LEAN; m.u.uShade.value = shade;
+      m.u.uBend.value = Math.max(.0008, k / RADIUS); m.u.uLean.value = lean; m.u.uShade.value = shade;
       const turn = reduced.matches ? 1 : mod(walk - s.i + 1, 8) ; m.u.uPulse.value = reduced.matches ? 1 : turn * 1.15;
       if (m.pick) m.pick.emissiveIntensity = reduced.matches ? .5 : .16 + .5 * Math.exp(-Math.max(0, turn * 1.15 - 1) * 1.1) * (turn * 1.15 >= .97 ? 1 : 0);
     });
@@ -149,7 +161,8 @@ export function createRing({ section, stage, canvas, cards, reduced, onReady, on
   }
   near();
 
-  function draw(now) {
+  function draw() {
+    if (!ready) return;
     near();
     sources.forEach(s => {
       const v = s.video; if (v.readyState >= 2 && !v.paused && v.videoWidth) s.live = true;
@@ -162,8 +175,7 @@ export function createRing({ section, stage, canvas, cards, reduced, onReady, on
 
   function tick(now) {
     raf = 0; if (!running) return;
-    const dt = Math.min(.05, (now - prev) / 1000 || .016); prev = now;
-    if (introOn && intro < 1) intro = Math.min(1, intro + dt / 1.5);
+    const dt = prev === null ? 1 / 60 : clamp((now - prev) / 1000, 0, .05); prev = now;
     if (!dragging) {
       // Molla smorzata: il blocco arriva pesante e si ferma senza rimbalzo.
       const acc = (target - pos) * 38 - vel * 11.5; vel += acc * dt; pos += vel * dt;
@@ -171,23 +183,23 @@ export function createRing({ section, stage, canvas, cards, reduced, onReady, on
     }
     walk += dt * .62;
     lean += (clamp(-vel * .11, -1, 1) * LEAN - lean) * (1 - Math.exp(-dt * 9));
-    if (!dragging && !hover && !reduced.matches && intro >= 1 && !focusInside() && !document.body.classList.contains('menu-open')) {
+    if (!dragging && !hover && !reduced.matches && !focusInside() && !document.body.classList.contains('menu-open')) {
       auto += dt * 1000; if (auto > AUTO) { auto = 0; target = Math.round(target) + 1; }
     } else auto = 0;
-    draw(now);
     // Su computer lenti si riduce la risoluzione, poi si toglie il riflesso.
     frames++; slow += dt; if (frames === 50) {
       const ms = slow / 50 * 1000; frames = 0; slow = 0;
-      if (window.lgFixedQuality) { /* usato solo nelle prove */ } else if (ms > 27 && dpr > .8) { dpr = Math.max(.75, dpr * .8); renderer.setPixelRatio(dpr); renderer.setSize(width, height, false); }
+      if (window.lgFixedQuality) { /* usato solo nelle prove */ } else if (ms > 27 && dpr > .8) { dpr = Math.max(.75, dpr * .8); fitSurface(renderer, width, height, dpr); }
       else if (ms > 34 && echoOn) echoOn = false;
     }
+    draw();
     if (reduced.matches && pos === target && vel === 0) { running = false; return; }
     raf = requestAnimationFrame(tick);
   }
-  function wake() { if (!visible || document.hidden) return; if (!running) { running = true; prev = performance.now(); } if (!raf) raf = requestAnimationFrame(tick); }
+  function wake() { if (!ready || !visible || document.hidden) return; if (!running) { running = true; prev = null; } if (!raf) raf = requestAnimationFrame(tick); }
   function sleep() { running = false; cancelAnimationFrame(raf); raf = 0; }
   function focusInside() { const a = document.activeElement; return section.contains(a) && a.matches(':focus-visible'); }
-  function go(slot, instant) { target = slot; auto = 0; if (instant || reduced.matches) { pos = target; vel = 0; draw(performance.now()); } wake(); }
+  function go(slot, instant) { target = slot; auto = 0; if (instant || reduced.matches) { pos = target; vel = 0; draw(); } wake(); }
 
   /* ---------- gesti ---------- */
   canvas.addEventListener('pointerdown', e => {
@@ -196,7 +208,7 @@ export function createRing({ section, stage, canvas, cards, reduced, onReady, on
   canvas.addEventListener('pointermove', e => {
     if (!dragging) { hover = e.pointerType === 'mouse'; canvas.style.cursor = pick(e) === null ? '' : 'pointer'; return; }
     const dx = e.clientX - lastX, dt = Math.max(1, e.timeStamp - lastT) / 1000; moved += Math.abs(dx);
-    pos -= dx / pxStep; vel = vel * .6 + (-dx / pxStep / dt) * .4; lastX = e.clientX; lastT = e.timeStamp; if (reduced.matches) draw(performance.now());
+    pos -= dx / pxStep; vel = vel * .6 + (-dx / pxStep / dt) * .4; lastX = e.clientX; lastT = e.timeStamp; if (reduced.matches) draw();
   });
   const release = e => {
     if (!dragging) return; dragging = false; canvas.classList.remove('is-dragging');
@@ -227,10 +239,10 @@ export function createRing({ section, stage, canvas, cards, reduced, onReady, on
 
   new IntersectionObserver(en => { visible = en[0].isIntersecting; visible ? wake() : sleep(); }).observe(canvas);
   document.addEventListener('visibilitychange', () => document.hidden ? sleep() : wake());
-  new ResizeObserver(() => { resize(); draw(performance.now()); }).observe(canvas);
+  new ResizeObserver(() => { if (ready && resize()) draw(); }).observe(canvas);
   canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); sleep(); });
   canvas.addEventListener('webglcontextrestored', wake);
-  reduced.addEventListener('change', () => { intro = 1; wake(); });
+  reduced.addEventListener('change', wake);
 
   const toBrand = (n, instant) => { const base = Math.round(target); let d = mod(n - base, 4); if (d > 2) d -= 4; go(base + d, instant); };
   return { step: d => go(Math.round(target) + d), toBrand };

@@ -334,3 +334,31 @@ test('careers zoom returns from white after scrolling to the offer, even on a de
   assert.equal(position, 0);
   assert.equal(pending.length, 0);
 });
+
+test('both opening scenes paint with the exact local variable font from the first response', () => {
+  const font = readFileSync(join(__dirname, '../public/geist-latin.woff2'));
+  for (const page of ['index.html', 'lavora-con-noi.html']) {
+    const html = readFileSync(join(__dirname, '../public', page), 'utf8');
+    const head = html.split('</head>')[0];
+    const face = head.match(/@font-face\s*{[^}]*font-family:'Geist';[^}]+}/)?.[0];
+    const inline = face?.match(/data:font\/woff2;base64,([A-Za-z0-9+/=]+)/);
+    assert.ok(inline, page);
+    assert.deepEqual(Buffer.from(inline[1], 'base64'), font);
+    assert.doesNotMatch(head, /\/geist-latin\.woff2/);
+    assert.match(face, /font-weight:400 600/);
+  }
+});
+
+test('studio lighting covers every mip level sampled by the card materials', () => {
+  const src = join(__dirname, '../sorgenti-3d/src');
+  const studio = readFileSync(join(src, 'studio.bin'));
+  const samples = 6 * 3 * [64, 32, 16, 8].reduce((sum, size) => sum + size * size, 0);
+  assert.equal(studio.length, samples);
+  assert.ok(studio.some(value => value > 220) && studio.every(value => value > 0));
+  for (const file of ['ring.js', 'vacancy.js']) {
+    const shader = readFileSync(join(src, file), 'utf8');
+    const values = [...shader.matchAll(/\broughness:\s*([\d.]+)/g)].map(m => Number(m[1]));
+    assert.ok(values.length > 0);
+    for (const r of values) assert.ok(5 * r * (2 - r) >= 2, 'Bake sharper mips for ' + file);
+  }
+});
