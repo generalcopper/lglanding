@@ -291,10 +291,10 @@ test('starts the selected clip before neighbours but never delays a gesture', as
 });
 
 test('careers zoom returns from white after scrolling to the offer, even on a delayed first frame', async () => {
-  const { vacancyLoop } = await import('../sorgenti-3d/src/vacancy-loop.js');
+  const { scrollLoop } = await import('../sorgenti-3d/src/vacancy-loop.js');
   const pending = [], reduced = { matches: false };
   let target = 1, position = 1, time = 0, visible = true;
-  const wake = vacancyLoop({
+  const wake = scrollLoop({
     initial: 1, progress: () => target, canRun: () => visible, reduced,
     request: callback => pending.push(callback),
     paint(value, dt) {
@@ -361,4 +361,57 @@ test('studio lighting covers every mip level sampled by the card materials', () 
     assert.ok(values.length > 0);
     for (const r of values) assert.ok(5 * r * (2 - r) >= 2, 'Bake sharper mips for ' + file);
   }
+});
+
+test('header preserves the original reveal thresholds independently of colour changes', async () => {
+  const { headerState } = await import('../sorgenti-3d/src/header-state.js');
+  const sample = headerState(0, false);
+  assert.equal(sample(160, 200, [], false).hidden, false);
+  assert.equal(sample(240, 200, [], false).hidden, false);
+  assert.equal(sample(241, 200, [], false).hidden, true);
+  assert.equal(sample(235, 200, [[20, 800]], false).hidden, true);
+  assert.deepEqual(sample(234, 200, [[34, 810]], false), { hidden: false, compact: true, light: true });
+  assert.equal(sample(340, 200, [[34, 800]], true).hidden, false);
+  assert.deepEqual(sample(0, 200, [], false), { hidden: false, compact: false, light: false });
+  const policy = headerState(0, true);
+  assert.equal(policy(150, 24, [], false).hidden, true);
+  assert.equal(policy(149, 24, [], false).hidden, false);
+});
+
+test('parcels settle, wake on reverse and stay complete with reduced motion', async () => {
+  const { scrollLoop } = await import('../sorgenti-3d/src/vacancy-loop.js');
+  const pending = [], reduced = { matches: false };
+  let target = 1, value;
+  const wake = scrollLoop({
+    initial: 1, progress: () => target, canRun: () => true, reduced, reducedPosition: 1,
+    request: fn => pending.push(fn), paint: position => { value = position; }
+  });
+  wake(); wake();
+  pending.shift()(0);
+  assert.equal(value, 1);
+  assert.equal(pending.length, 0);
+  target = 0;
+  wake(); pending.shift()(50);
+  assert.ok(value < 1 && value > 0);
+  const before = value;
+  pending.shift()(49);
+  assert.equal(value, before);
+  reduced.matches = true;
+  pending.shift()(90);
+  assert.equal(value, 1);
+  assert.equal(pending.length, 0);
+});
+
+test('all headers use the small logo, one script and the same font before layout', () => {
+  const sources = new Set();
+  for (const page of ['index', 'lavora-con-noi', 'privacy-policy', 'cookie-policy']) {
+    const html = readFileSync(join(__dirname, '../public', page + '.html'), 'utf8');
+    const header = html.match(/<header\b[^>]*>[\s\S]*?<\/header>/)[0];
+    assert.match(header, /src="\/logo-lg-trading\.webp"[^>]+width="320" height="257"/);
+    const script = html.match(/src="(\/lg3d\/header-[\w-]+\.js)"/)[1];
+    sources.add(script);
+    assert.ok(readFileSync(join(__dirname, '../public', script)).length > 0);
+    assert.match(html.split('</head>')[0], /font-family:'Geist';src:url\('data:font\/woff2;base64,/);
+  }
+  assert.equal(sources.size, 1);
 });

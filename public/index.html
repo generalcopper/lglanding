@@ -105,9 +105,10 @@
   ]
 }
 </script>
-<link rel="modulepreload" href="/lg3d/home-SEKKMNBG.js">
-<link rel="modulepreload" href="/lg3d/parte-JZ2CJ7S7.js">
-<link rel="modulepreload" href="/lg3d/parte-GWS56LVB.js">
+<link rel="modulepreload" href="/lg3d/home-P3I455LT.js">
+<link rel="modulepreload" href="/lg3d/parte-4EKKHXHZ.js">
+<link rel="modulepreload" href="/lg3d/parte-VJJW4XUC.js">
+<link rel="modulepreload" href="/lg3d/parte-FEJQNWHC.js">
 <style>
 /* ================================================================
    LG TRADING — PORTALE 2027
@@ -156,28 +157,33 @@ input,textarea{font:inherit}
 
 /* ============ TESTATA ============ */
 .header{
-  position:fixed;top:0;left:0;right:0;z-index:1150;height:var(--header-h);display:flex;align-items:center;color:#fff;
-  transition:height .4s var(--ease),background-color .35s var(--ease),color .35s var(--ease),transform .5s cubic-bezier(.22,1,.36,1);
+  position:fixed;top:0;left:0;right:0;z-index:1150;height:calc(var(--header-h) - 2 * var(--offset));display:flex;align-items:center;color:#fff;
+  --offset:8px;--slide:.5s cubic-bezier(.22,1,.36,1);
+  transform:translate3d(0,var(--offset),0);will-change:transform;
+  transition:transform var(--slide),color .16s ease;
 }
-.header.hidden{transform:translateY(-100%)}
-.header.scrolled{height:68px;background:rgba(0,0,0,.82);backdrop-filter:blur(18px) saturate(1.5);-webkit-backdrop-filter:blur(18px) saturate(1.5)}
-.header.scrolled.on-light{background:rgba(255,255,255,.86);color:#0B0C0E}
+.header::before{content:"";position:absolute;inset:calc(-1 * var(--offset)) 0 0;background:rgba(0,0,0,.94);opacity:0;pointer-events:none;transition:opacity .25s ease,background-color .16s ease}
+.header.scrolled{transform:translate3d(0,0,0)}
+.header.scrolled::before{opacity:1}
+.header.scrolled.on-light{color:#0B0C0E}
+.header.scrolled.on-light::before{background:rgba(255,255,255,.96)}
+.header.hidden{transform:translate3d(0,-100%,0)}
 .header .wrap{width:100%;max-width:none}
-.header-inner{display:flex;align-items:center;justify-content:space-between;gap:24px}
+.header-inner{position:relative;display:flex;align-items:center;justify-content:space-between;gap:24px}
 .logo{display:flex;align-items:center;flex-shrink:0}
-.logo img{height:48px;width:auto;transition:height .4s var(--ease),filter .35s var(--ease)}
-.header.scrolled .logo img{height:40px}
+.logo img{height:48px;width:auto;transition:filter .16s ease}
+.header .logo img{aspect-ratio:320/257;flex:none}
 .header.scrolled.on-light .logo img{filter:invert(1)}
-.nav{display:flex;align-items:center;gap:clamp(20px,2.4vw,38px);font-size:.95rem;font-weight:500}
+.nav{display:flex;align-items:center;gap:clamp(20px,2.4vw,38px);font-size:.95rem;font-weight:500;white-space:nowrap}
 .nav a{padding:12px 0;opacity:.78;transition:opacity .2s}
 .nav a:hover{opacity:1}
-.nav .nav-contact{opacity:1;padding:11px 20px;border-radius:999px;background:#fff;color:#0B0C0E;transition:background-color .35s,color .35s}
+.nav .nav-contact{min-width:7.25rem;text-align:center;white-space:nowrap;opacity:1;padding:11px 20px;border-radius:999px;background:#fff;color:#0B0C0E;transition:background-color .16s ease,color .16s ease}
 .header.on-light.scrolled .nav-contact{background:#0B0C0E;color:#fff}
 .burger{display:none;width:44px;height:44px;margin-right:-9px;position:relative;z-index:1200}
-.burger span{position:absolute;left:9px;width:26px;height:2px;background:currentColor;border-radius:2px;transition:.35s var(--ease)}
+.burger span{position:absolute;left:9px;width:26px;height:2px;background:currentColor;border-radius:2px;transition:transform .32s var(--ease)}
 .burger span:nth-child(1){top:16px}.burger span:nth-child(2){top:26px}
-.burger.active span:nth-child(1){top:21px;transform:rotate(45deg)}
-.burger.active span:nth-child(2){top:21px;transform:rotate(-45deg)}
+.burger.active span:nth-child(1){transform:translateY(5px) rotate(45deg)}
+.burger.active span:nth-child(2){transform:translateY(-5px) rotate(-45deg)}
 .mobile-nav{
   position:fixed;inset:0;z-index:1100;background:#000;color:#fff;overflow-y:auto;
   display:flex;flex-direction:column;justify-content:space-between;gap:32px;padding:104px var(--gutter) 36px;
@@ -187,10 +193,11 @@ input,textarea{font:inherit}
 .mobile-nav a{display:block;font-size:clamp(2rem,9.4vw,3rem);font-weight:500;letter-spacing:-.045em;line-height:1.1;padding:11px 0}
 .mobile-nav .menu-brands{display:grid;grid-template-columns:1fr 1fr;gap:0 24px;padding-top:20px;border-top:1px solid rgba(255,255,255,.16)}
 .mobile-nav .menu-brands a{font-size:1.12rem;letter-spacing:-.02em;color:#B9BEC8;padding:12px 0}
-body.menu-open .header{background:transparent;color:#fff;backdrop-filter:none;-webkit-backdrop-filter:none}
+body.menu-open .header{color:#fff}
+body.menu-open .header::before{opacity:0}
 body.menu-open .header .logo img{filter:none!important}
 @media(max-width:900px){.nav{display:none}.burger{display:block}}
-@media(max-width:760px){:root{--header-h:68px}.logo img{height:42px}.header.scrolled{height:60px}.header.scrolled .logo img{height:36px}}
+@media(max-width:760px){:root{--header-h:68px}.logo img{height:42px}.header{--offset:4px}}
 
 /* ============ CARD IN FILA (quando il 3D non è disponibile) ============ */
 /* ============ CARDS (entry) ============ */
@@ -431,7 +438,11 @@ body.menu-open .header .logo img{filter:none!important}
 .work-item h3{font-size:clamp(2rem,3.5vw,3.6rem);letter-spacing:-.04em;line-height:1.05}
 .work-item p{margin-top:22px;max-width:32em;color:var(--muted)}
 .work-item .link{margin-top:14px}
-.work-stage{position:sticky;top:calc(50vh - min(37vh,29vw));height:min(74vh,58vw);align-self:start;perspective:1700px;pointer-events:none}
+.work-stage{position:sticky;top:calc(50vh - min(37vh,29vw));height:min(74vh,58vw);align-self:start;perspective:1700px;pointer-events:none;overflow:clip;isolation:isolate}
+.work-stage::before,.work-stage::after{content:"";position:absolute;left:0;right:0;height:8%;z-index:5;pointer-events:none}
+.work-stage::before{top:0;background:linear-gradient(#fff,transparent)}
+.work-stage::after{bottom:0;background:linear-gradient(transparent,#fff)}
+.work-media:not(:first-child){visibility:hidden;opacity:0}
 .work-media{position:absolute;inset:0;max-width:111vh;margin-inline:auto;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);place-items:center;backface-visibility:hidden;transform-origin:50% 50%;will-change:transform,opacity}
 .work-media video{min-width:0;width:100%;height:auto;max-height:100%;aspect-ratio:3/2;object-fit:cover;border-radius:clamp(20px,2.4vw,36px);background:#0A0B0D}
 .work-media .on-paper{aspect-ratio:16/9;object-fit:contain;border-radius:0;background:none}
@@ -454,7 +465,9 @@ body.menu-open .header .logo img{filter:none!important}
 @media(max-width:900px){
   .work{padding-bottom:56px}
   .work-grid{display:block}
-  .work-stage{top:0;height:calc(min(44svh,86vw) + 56px);z-index:2;background:linear-gradient(#fff 93%,rgba(255,255,255,0));margin:0 calc(var(--gutter)*-1);perspective:1100px}
+  .work-stage{top:0;height:calc(min(44svh,86vw) + 56px);z-index:2;background:#fff;margin:0 calc(var(--gutter)*-1);perspective:1100px}
+  .work-stage::before{height:64px;background:linear-gradient(#fff 10%,transparent)}
+  .work-stage::after{bottom:-1px;height:47px;background:linear-gradient(transparent,#fff 75%)}
   .work-media{inset:62px var(--gutter) 28px;max-width:calc(66svh - 51px)}
   .sites{width:94%;max-width:calc(55svh - 43px)}
   .fan{width:auto;height:100%}
@@ -465,7 +478,7 @@ body.menu-open .header .logo img{filter:none!important}
 }
 
 /* ============ MILLE ORDINI ============ */
-.day{height:340vh}
+.day{height:340vh;height:340svh}
 /* Keep the final rows of parcels below the text, even when the statistics wrap. */
 .day-pin{position:sticky;top:0;height:100vh;height:100svh;min-height:560px;overflow:hidden;
   display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto minmax(0,1fr);
@@ -478,7 +491,7 @@ body.menu-open .header .logo img{filter:none!important}
 .day-copy p{margin-top:8px;color:#B7BCC6}
 .day-facts{
   grid-area:1/2;z-index:1;align-self:start;margin:var(--day-pad) var(--gutter) 0 0;display:grid;gap:clamp(18px,3.4vh,36px);text-align:left;
-  opacity:0;transform:translateY(16px);transition:opacity .6s,transform .9s var(--ease-out);
+  opacity:var(--reveal,0);transform:translate3d(0,calc(16px - 16px * var(--reveal,0)),0);
 }
 .day.is-complete .day-facts,.day:not(.is-live) .day-facts{opacity:1;transform:none}
 .day-facts dt{color:#B7BCC6;font-size:1.05rem;line-height:1.3}
@@ -489,7 +502,7 @@ html:not(.has-ring) .day-pin{position:relative;display:block;height:auto;min-hei
 html:not(.has-ring) .day-pin::after,html:not(.has-ring) #parcelCanvas{display:none}
 html:not(.has-ring) .day-facts{margin:56px var(--gutter) 0}
 @media(max-width:720px) and (orientation:portrait),(max-width:499px){
-  .day{height:280vh}
+  .day{height:280vh;height:280svh}
   .day-pin{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr);--day-pad:clamp(64px,10svh,80px)}
   .day-pin::after{inset:0 0 40%}
   #parcelCanvas{grid-area:3/1/4/2}
@@ -538,7 +551,7 @@ html:not(.has-ring) .day-facts{margin:56px var(--gutter) 0}
 .company-story-copy{max-width:1240px}
 .company-story-copy p{font-size:clamp(2rem,4.5vw,4.6rem);font-weight:500;line-height:1.12;letter-spacing:-.045em;text-wrap:pretty}
 .company-story-copy p+p{margin-top:.9em}
-.company-story.has-scroll-writing .story-word{opacity:calc(.16 + .84*var(--word-opacity,0))}
+.company-story.has-scroll-writing .story-word{opacity:calc(.30 + .70*var(--word-opacity,0))}
 @media print{.company-story.has-scroll-writing .story-word{opacity:1}}
 
 /* ============ CONTATTI ============ */
@@ -607,6 +620,7 @@ html:not(.has-ring) .day-facts{margin:56px var(--gutter) 0}
 }
 </style>
 <link rel="stylesheet" href="/analytics.css?v=20261006-consent">
+<script src="/lg3d/header-6KTULYM3.js" type="module"></script>
 <script src="/analytics.js?v=20261231" defer></script>
 </head>
 <body>
@@ -997,70 +1011,6 @@ if(document.documentElement.classList.contains('has-ring')){(function(){
 
 <script>
 (function(){
-  var header = document.getElementById('header');
-  var lastY = window.pageYOffset || document.documentElement.scrollTop || 0;
-  var accUp = 0, accDown = 0;      // scroll accumulato in ciascuna direzione
-  var UP_THRESHOLD = 6;            // px verso l'alto prima di ricomparire
-  var DOWN_THRESHOLD = 80;         // px verso il basso prima di nascondere
-  var REVEAL_AT_TOP = 6;           // sempre visibile vicino alla cima
-  var headerTicking = false;
-  var lightBands = Array.prototype.slice.call(document.querySelectorAll('.band.light,.vacancy'));
-
-  function updateHeader(){
-    headerTicking = false;
-    var y = window.pageYOffset || document.documentElement.scrollTop || document.body.scrollTop || 0;
-    var delta = y - lastY;
-
-    // La testata resta trasparente finché ha dietro le card.
-    var brands=document.querySelector('.is-ring #ringCanvas')||document.getElementById('brands');
-    var fullHeaderHeight=parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--header-h'))||84;
-    var brandsVisible=brands&&brands.getBoundingClientRect().bottom>fullHeaderHeight;
-    header.classList.toggle('scrolled', y > 24 && !brandsVisible);
-    // La testata prende il colore della fascia su cui si trova.
-    header.classList.toggle('on-light', lightBands.some(function(band){
-      if(!band.matches('.light,.is-white'))return false;
-      var box=band.getBoundingClientRect();return box.top<=34&&box.bottom>34;
-    }));
-
-    // menu mobile aperto: non nascondere mai
-    if(document.body.classList.contains('menu-open')){
-      header.classList.remove('hidden');
-      lastY = y;
-      return;
-    }
-
-    // vicino alla cima: header sempre visibile
-    if(y <= REVEAL_AT_TOP || brandsVisible){
-      header.classList.remove('hidden');
-      accUp = accDown = 0;
-      lastY = y;
-      return;
-    }
-
-    if(delta > 0){                 // scroll verso il basso
-      accDown += delta; accUp = 0;
-      if(accDown > DOWN_THRESHOLD && y > 120){
-        header.classList.add('hidden');
-      }
-    }else if(delta < 0){           // scroll verso l'alto
-      accUp += -delta; accDown = 0;
-      if(accUp > UP_THRESHOLD){
-        header.classList.remove('hidden');
-      }
-    }
-    lastY = y;
-  }
-
-  function onScrollHeader(){
-    if(!headerTicking){
-      headerTicking = true;
-      requestAnimationFrame(updateHeader);
-    }
-  }
-  window.addEventListener('scroll',onScrollHeader,{passive:true});
-  updateHeader();
-
-  /* smooth anchor */
   document.querySelectorAll('a[href^="#"]').forEach(function(a){
     var href=a.getAttribute('href');
     if(!href||href.length<2)return;
@@ -1111,7 +1061,7 @@ if(document.documentElement.classList.contains('has-ring')){(function(){
     var paragraphs=Array.prototype.slice.call(section.querySelectorAll('.company-story-copy > p'));
     if(!paragraphs.length)return;
     var preference=window.matchMedia('(prefers-reduced-motion: reduce)');
-    var rows=[],frame=0,nearby=true,listening=false,cursor=null,lastTime=0,feather=6;
+    var rows=[],frame=0,nearby=true,listening=false,cursor=null,lastTime=0,feather=7;
 
     function prepareWords(){
       if(rows.length)return;
@@ -1159,8 +1109,8 @@ if(document.documentElement.classList.contains('has-ring')){(function(){
       var time=typeof timestamp==='number'?timestamp:performance.now();
       if(cursor===null||!nearby){cursor=target;}
       else{
-        var elapsed=lastTime?Math.min(time-lastTime,64):16.67;
-        cursor+=(target-cursor)*(1-Math.exp(-elapsed/75));
+        var elapsed=lastTime?Math.max(0,Math.min(time-lastTime,50)):16.67;
+        cursor+=(target-cursor)*(1-Math.exp(-elapsed/65));
         if(Math.abs(target-cursor)<.008)cursor=target;
       }
       var offset=0;
@@ -1223,8 +1173,8 @@ if(document.documentElement.classList.contains('has-ring')){(function(){
 
 })();
 </script>
-<script type="module" src="/lg3d/home-SEKKMNBG.js" onerror="lgRingFallback()"></script>
-<script src="/cosa-facciamo.js?v=20261230" defer></script>
+<script type="module" src="/lg3d/home-P3I455LT.js" onerror="lgRingFallback()"></script>
+<script src="/cosa-facciamo.js?v=20261230-motion" defer></script>
 <script src="/embla-carousel.umd.js?v=8.6.0" defer></script>
 <script src="/brand-videos.js?v=20261217-lg-loader" defer></script>
 <script src="/brand-rail.js?v=20261230" defer></script>

@@ -7,6 +7,7 @@ import {
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
 import { clamp } from './slab.js';
+import { scrollLoop } from './vacancy-loop.js';
 
 export const COUNT = 1000;
 const GAP = 1.28, AISLE = 1.15;
@@ -37,30 +38,38 @@ export function createParcels({ canvas, track, reduced, onCount }) {
   const back = new DirectionalLight('#86a8ff', 1.1); back.position.set(16, 6, -20); scene.add(back);
 
   const side = new MeshStandardMaterial({ map: cardboard(false), roughness: .82 }), top = new MeshStandardMaterial({ map: cardboard(true), roughness: .78 });
-  const geo = new RoundedBoxGeometry(1, 1, 1, 2, .035);
+  const geo = new RoundedBoxGeometry(1, 1, 1, 1, .035);
   const mesh = new InstancedMesh(geo, [side, side, top, side, side, side], COUNT); mesh.frustumCulled = false;
   mesh.instanceColor = new InstancedBufferAttribute(new Float32Array(COUNT * 3), 3); scene.add(mesh);
 
   // Su schermi verticali le file si allungano verso il fondo, così i pacchi restano tutti visibili.
-  const upright = canvas.clientWidth < canvas.clientHeight, COLS = upright ? 20 : 40, ROWS = COUNT / COLS, BC = upright ? 5 : 10, BR = upright ? 10 : 9;
+  const pin = track.querySelector('.day-pin');
   const sizes = [[1.05, .62, .82], [.86, .46, .66], [1.1, .88, .86], [.72, .72, .72], [1.0, .34, .74]];
   const r = random(42), items = [];
-  const width = (COLS - 1) * GAP + (COLS / BC - 1) * AISLE, depth = (ROWS - 1) * GAP + Math.floor((ROWS - 1) / BR) * AISLE;
   for (let i = 0; i < COUNT; i++) {
-    const c = i % COLS, w = Math.floor(i / COLS), s = sizes[Math.floor(r() * sizes.length)];
-    const end = new Vector3(c * GAP + Math.floor(c / BC) * AISLE - width / 2, s[1] / 2, w * GAP + Math.floor(w / BR) * AISLE - depth / 2);
+    const s = new Vector3(...sizes[Math.floor(r() * sizes.length)]);
     const ang = r() * Math.PI * 2, rad = Math.sqrt(r());
     const start = new Vector3(Math.cos(ang) * rad * 34, 1 + Math.pow(r(), 1.6) * 21, Math.sin(ang) * rad * 22);
     const q0 = new Quaternion().setFromEuler(new Euler(r() * 6.28, r() * 6.28, r() * 6.28));
     const q1 = new Quaternion().setFromEuler(new Euler(0, r() > .5 ? 0 : Math.PI, 0));
-    // L'ordine parte dalla fila più vicina e avanza verso il fondo.
-    const delay = (1 - w / (ROWS - 1)) * .02 + (w / (ROWS - 1)) * 0 + ((ROWS - 1 - w) / (ROWS - 1)) * .5 + (c / COLS) * .12 + r() * .06;
-    items.push({ s: new Vector3(...s), start, end, q0, q1, delay, tone: .9 + r() * .2, spin: r() * 6.28 });
+    items.push({ s, start, end: new Vector3(), q0, q1, jitter: r() * .06, delay: 0, tone: .9 + r() * .2, spin: r() * 6.28 });
+  }
+  let upright, width, depth;
+  function arrange(portrait) {
+    if (upright === portrait) return;
+    upright = portrait;
+    const cols = upright ? 20 : 40, rows = COUNT / cols, bc = upright ? 5 : 10, br = upright ? 10 : 9;
+    width = (cols - 1) * GAP + (cols / bc - 1) * AISLE;
+    depth = (rows - 1) * GAP + Math.floor((rows - 1) / br) * AISLE;
+    items.forEach((it, i) => {
+      const col = i % cols, row = Math.floor(i / cols);
+      it.end.set(col * GAP + Math.floor(col / bc) * AISLE - width / 2, it.s.y / 2, row * GAP + Math.floor(row / br) * AISLE - depth / 2);
+      it.delay = (1 - row / (rows - 1)) * .52 + (col / cols) * .12 + it.jitter;
+    });
   }
 
   const m = new Matrix4(), p = new Vector3(), q = new Quaternion(), col = new Color();
-  let width2 = 0, height2 = 0, raf = 0, visible = false, shown = -1, last = -1, drift = 0, prev = 0, placed = -1, target = 0;
-
+  let width2 = 0, height2 = 0, ratio = 0, visible = false, last = -1, drift = 0, placed = -1;
   const A = { pos: new Vector3(-9, 9, 34), aim: new Vector3(2, 5, 0) }, Z = { pos: new Vector3(), aim: new Vector3(0, 0, 0), shift: 0, dist: 60 }, aim = new Vector3();
   function frame() {
     // Distanza e altezza finali si calcolano perché le mille scatole entrino tutte, sotto il testo.
@@ -75,17 +84,24 @@ export function createParcels({ canvas, track, reduced, onCount }) {
     pose(hi); Z.dist = hi; const low = at(0, depth / 2 + .8).y; Z.shift = Math.max(0, (low + .93) / 2);
   }
   function resize() {
-    width2 = canvas.clientWidth || 1; height2 = canvas.clientHeight || 1;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.6, Math.sqrt(3.2e6 / (width2 * height2)))); renderer.setSize(width2, height2, false);
-    camera.aspect = width2 / height2; frame(); last = -1;
+    const w = canvas.clientWidth || 1, h = canvas.clientHeight || 1;
+    const next = Math.min(window.devicePixelRatio || 1, 1.6, Math.sqrt(3.2e6 / (w * h)));
+    if (width2 === w && height2 === h && ratio === next) return;
+    width2 = w; height2 = h; ratio = next;
+    renderer.setDrawingBufferSize(w, h, next);
+    arrange(w < h);
+    camera.aspect = w / h; frame(); last = -1;
   }
   function progress() {
     if (reduced.matches) return 1;
-    const b = track.getBoundingClientRect(), span = b.height - innerHeight; return clamp((-b.top + innerHeight * .25) / Math.max(1, span * .82), 0, 1);
+    const b = track.getBoundingClientRect(), view = pin.clientHeight;
+    return clamp((-b.top + view * .28) / Math.max(1, (b.height - view) * .84), 0, 1);
   }
-  function draw(now) {
-    const P = shown, moving = P < 1; if (!moving && last === P) return; last = P;
-    drift = now / 1000; let done = 0;
+  function draw(P, dt) {
+    if (P === 1 && last === P) return;
+    last = P;
+    drift += dt;
+    let done = 0;
     for (let i = 0; i < COUNT; i++) {
       const it = items[i], t = clamp((P * 1.02 - it.delay) / .3, 0, 1), e = ease(t); if (t >= 1) done++;
       p.lerpVectors(it.start, it.end, e); p.y += Math.sin(Math.PI * e) * 1.6 + (1 - e) * Math.sin(drift * .6 + it.spin) * .35;
@@ -93,21 +109,27 @@ export function createParcels({ canvas, track, reduced, onCount }) {
       const l = (.34 + .66 * e) * it.tone; mesh.setColorAt(i, col.setRGB(l, l, l));
     }
     mesh.instanceMatrix.needsUpdate = true; mesh.instanceColor.needsUpdate = true;
-    const e = ease(clamp(P, 0, 1));
+    const e = P * P * (3 - 2 * P);
     camera.position.lerpVectors(A.pos, Z.pos, e); aim.lerpVectors(A.aim, Z.aim, e); camera.lookAt(aim);
     camera.setViewOffset(width2, height2, 0, -Z.shift * e * height2, width2, height2);
     scene.fog.near = 36 + e * Z.dist * .75; scene.fog.far = 78 + e * Z.dist * 1.5;
     renderer.render(scene, camera);
     if (done !== placed) { placed = done; onCount(done); }
   }
-  function tick(now) {
-    raf = 0; if (!visible || document.hidden) return; const dt = Math.min(.05, (now - prev) / 1000); prev = now;
-    target = progress(); shown = shown < 0 ? target : shown + (target - shown) * (1 - Math.exp(-dt * 7)); if (Math.abs(target - shown) < .0005) shown = target;
-    draw(now); raf = requestAnimationFrame(tick);
-  }
-  const wake = () => { if (visible && !raf && !document.hidden) { prev = performance.now(); raf = requestAnimationFrame(tick); } };
-  new IntersectionObserver(e => { visible = e[0].isIntersecting; wake(); }).observe(canvas);
-  document.addEventListener('visibilitychange', wake); new ResizeObserver(() => { resize(); if (shown >= 0) draw(performance.now()); }).observe(canvas);
-  canvas.addEventListener('webglcontextlost', e => e.preventDefault());
   resize();
+  const wake = scrollLoop({
+    initial: progress(), progress, reduced, reducedPosition: 1,
+    canRun: () => visible && !document.hidden, paint: draw
+  });
+  new IntersectionObserver(entries => {
+    visible = entries[entries.length - 1].isIntersecting;
+    wake();
+  }, { rootMargin: '140px 0px' }).observe(track);
+  new ResizeObserver(() => { resize(); wake(); }).observe(canvas);
+  addEventListener('scroll', wake, { passive: true });
+  addEventListener('pageshow', wake);
+  reduced.addEventListener('change', wake);
+  document.addEventListener('visibilitychange', wake);
+  canvas.addEventListener('webglcontextlost', e => e.preventDefault());
+  canvas.addEventListener('webglcontextrestored', () => { last = -1; wake(); });
 }

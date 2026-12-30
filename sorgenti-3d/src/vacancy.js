@@ -4,7 +4,7 @@ import {
   CanvasTexture, Group, LinearMipmapLinearFilter, Mesh, MeshBasicMaterial, MeshStandardMaterial, NoToneMapping, PerspectiveCamera, PlaneGeometry, PointLight,
   Raycaster, Scene, SRGBColorSpace, Texture, Vector2, Vector3, WebGLRenderer
 } from 'three';
-import { vacancyLoop } from './vacancy-loop.js';
+import { scrollLoop } from './vacancy-loop.js';
 import { RADIUS, ROUTES, SIZE, artwork, shape } from './brands.js';
 import { bodyGeometry, clamp, colorTexture, faceGeometry, fill, fitSurface, loadImage, smooth, studio } from './slab.js';
 
@@ -71,7 +71,13 @@ export async function createVacancy({ canvas, track, reduced, lines, note, onMov
     const aspect = width / height, tall = aspect < 1.05, share = tall ? clamp(H / (W / (aspect * .62)), .3, .5) : clamp(.5 + (aspect - 1.6) * .02, .47, .52), dist = tall ? RADIUS + .6 : RADIUS + 1.25;
     camera.fov = 2 * Math.atan(H / share / 2 / dist) * 180 / Math.PI; camera.aspect = aspect; from.set(0, tall ? -.5 : -.3, dist - RADIUS); aim.set(0, tall ? -.98 : -.52, -RADIUS); camera.updateProjectionMatrix(); return true;
   }
-  function progress() { if (reduced.matches) return 0; const b = track.getBoundingClientRect(); return clamp(-b.top / Math.max(1, b.height - innerHeight * 1.5), 0, 1); } // l'ultima mezza finestra serve al testo che sale sul bianco
+  function progress() {
+    if (reduced.matches) return 0;
+    // The track spans 240svh. Zoom over its first 90svh, even when the
+    // browser toolbar changes innerHeight during a swipe.
+    const b = track.getBoundingClientRect();
+    return clamp(-b.top / Math.max(1, b.height * (90 / 240)), 0, 1);
+  }
   function draw() {
     const go = Math.pow(now, 1.25), level = smooth(clamp(now * 1.7, 0, 1)), blank = smooth(clamp((now - .3) / .32, 0, 1));
     slabs.forEach(({ at, id, parts }) => {
@@ -95,7 +101,7 @@ export async function createVacancy({ canvas, track, reduced, lines, note, onMov
   resize();
   now = progress();
   draw();
-  const wake = vacancyLoop({
+  const wake = scrollLoop({
     initial: now, progress, reduced, canRun: () => visible && !document.hidden,
     paint(position, dt) {
       now = position;
