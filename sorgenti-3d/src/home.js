@@ -1,4 +1,7 @@
 import { createRing } from './ring.js';
+import { shortScroll } from './short-scroll.js';
+
+shortScroll(window);
 
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const number = new Intl.NumberFormat('it-IT', { useGrouping: 'always' });

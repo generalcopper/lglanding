@@ -565,3 +565,103 @@ test('mobile articles keep normal flow and play only the visible clip across dir
   observers.at(-1).send([1, 0, 0]);
   assert.deepEqual([...playing], [clips[1]]);
 });
+
+async function scrollFixture(webkit = false) {
+  const { shortScroll } = await import('../sorgenti-3d/src/short-scroll.js');
+  const stops = [], mobile = { matches: true }, frames = new Map(), classes = new Set();
+  const document = Object.assign(new Events(), {
+    documentElement: { scrollHeight: 2200, clientWidth: 402,
+      classList: { add: c => classes.add(c), remove: c => classes.delete(c) } }
+  });
+  let id = 0;
+  function paint() {
+    const queue = [...frames.values()];
+    frames.clear();
+    queue.forEach(fn => fn());
+  }
+  const view = Object.assign(new Events(), {
+    matchMedia: () => mobile, CSS: { supports: () => webkit },
+    scrollY: 400, innerHeight: 700, innerWidth: 402, visualViewport: { scale: 1 },
+    document,
+    requestAnimationFrame(fn) { frames.set(++id, fn); return id; },
+    cancelAnimationFrame(key) { frames.delete(key); },
+    scrollTo: options => stops.push(options)
+  });
+  const point = (dy, dx = 0) => ({ identifier: 42, clientX: 180 + dx, clientY: 300 - dy });
+  const begin = (target = {}) => view.emit('touchstart', { target, touches: [point(0)] });
+  const end = (dy, dx = 0) => view.emit('touchend', { touches: [], changedTouches: [point(dy, dx)] });
+  shortScroll(view);
+  return { view, mobile, stops, begin, end, point, paint, frames, classes };
+}
+
+test('small vertical corrections finish at the exact native offset in both directions', async () => {
+  const { view, stops, begin, end, point } = await scrollFixture();
+  begin();
+  view.scrollY = 416;
+  view.emit('touchmove', { touches: [point(26, 2)] });
+  assert.equal(stops.length, 0);
+  end(26, 2);
+  begin();
+  view.scrollY = 405.5;
+  end(-23);
+  assert.deepEqual(stops, [{ top: 416, behavior: 'instant' }, { top: 405.5, behavior: 'instant' }]);
+});
+
+test('long, cancelled, horizontal, multi-touch and zoom gestures keep their native behaviour', async () => {
+  const { view, mobile, stops, begin, end, point } = await scrollFixture();
+  begin(); view.scrollY += 90; end(100);
+  begin(); view.scrollY += 8; end(14, 29);
+  begin(); view.emit('touchmove', { touches: [point(80)] }); view.scrollY += 10; end(20);
+  begin(); view.emit('touchcancel'); view.scrollY += 10; end(20);
+  begin(); view.emit('touchstart', { touches: [point(10), point(-5)] }); view.scrollY += 10; end(20);
+  begin(); view.visualViewport.scale = 2; view.scrollY += 10; end(20);
+  view.visualViewport.scale = 1;
+  begin(); end(0);
+  begin({ closest: () => true }); view.scrollY += 10; end(20);
+  begin(); view.scrollY -= 10; end(20);
+  view.scrollY = 5; begin(); view.scrollY = -8; end(-23);
+  view.scrollY = 1490; begin(); view.scrollY = 1507; end(24);
+  mobile.matches = false; view.scrollY = 100; begin(); view.scrollY += 10; end(20);
+  assert.deepEqual(stops, []);
+});
+
+test('late momentum is interrupted for at most two paints and never rewinds the page', async () => {
+  const { view, stops, begin, end, paint, frames, classes } = await scrollFixture();
+  begin(); view.scrollY += 15; end(26);
+  paint(); paint();
+  assert.equal(classes.size, 0);
+  assert.equal(frames.size, 0);
+  begin(); view.scrollY += 15; end(26);
+  paint();
+  view.scrollY += 8; paint();
+  assert.ok(classes.has('end-short-scroll'));
+  paint(); paint();
+  assert.equal(classes.size, 0);
+  assert.equal(frames.size, 0);
+  assert.equal(stops.length, 2);
+  assert.equal(view.scrollY, 438);
+  for (const reset of [begin, () => view.emit('pagehide'), () => view.document.emit('visibilitychange')]) {
+    begin(); view.scrollY -= 13; end(-24); view.scrollY -= 9; paint();
+    assert.equal(classes.size, 1);
+    reset();
+    assert.equal(classes.size, 0);
+    assert.equal(frames.size, 0);
+  }
+  view.document.documentElement.clientWidth = 390;
+  begin(); view.scrollY += 14; end(25); view.scrollY += 7; paint();
+  assert.equal(classes.size, 0);
+  assert.equal(frames.size, 0);
+});
+
+test('Safari uses the last short finger movement on a quick lift but leaves a held position alone', async () => {
+  const { view, begin, point, stops } = await scrollFixture(true);
+  for (const [dy, delay] of [[26, 1], [-26, 1], [26, 200]]) {
+    begin();
+    view.emit('touchmove', { touches: [point(dy * .7)], timeStamp: 84 });
+    view.scrollY += Math.sign(dy) * 12;
+    view.emit('touchmove', { touches: [point(dy)], timeStamp: 100 });
+    view.emit('touchend', { touches: [], changedTouches: [point(dy)], timeStamp: 100 + delay });
+    view.scrollY = stops.at(-1).top;
+  }
+  assert.deepEqual(stops.map(o => o.top), [426, 400, 412]);
+});

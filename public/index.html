@@ -105,7 +105,7 @@
   ]
 }
 </script>
-<link rel="modulepreload" href="/lg3d/home-UJMIZTNF.js">
+<link rel="modulepreload" href="/lg3d/home-P7B3YM2U.js">
 <link rel="modulepreload" href="/lg3d/parte-QPI3N5I6.js">
 <link rel="modulepreload" href="/lg3d/parte-VJJW4XUC.js">
 <link rel="modulepreload" href="/lg3d/parte-FEJQNWHC.js">
@@ -198,6 +198,12 @@ body.menu-open .header::before{opacity:0}
 body.menu-open .header .logo img{filter:none!important}
 @media(max-width:900px){.nav{display:none}.burger{display:block}}
 @media(max-width:760px){:root{--header-h:68px}.logo img{height:42px}.header{--offset:4px}}
+@media(max-width:900px),(pointer:coarse) and (max-height:550px){
+  html{scroll-behavior:auto}
+  html.end-short-scroll{overflow-y:hidden}
+  /* Keep the bar in place through small reversals, including the hero edge. */
+  .header,.header.scrolled,.header.hidden{transform:none;will-change:auto;transition:color .16s ease}
+}
 
 /* ============ CARD IN FILA (quando il 3D non è disponibile) ============ */
 /* ============ CARDS (entry) ============ */
@@ -537,6 +543,7 @@ html:not(.has-ring) .day-facts{margin:56px var(--gutter) 0}
 }
 @media(min-width:500px) and (max-height:550px) and (orientation:landscape){
   .day-pin{min-height:320px;--day-pad:clamp(34px,10svh,54px)}
+  @media(max-width:900px),(pointer:coarse){.day-pin{--day-pad:var(--header-h)}}
   .day-number{font-size:20svh}
   .day-copy h2{margin-top:12px;font-size:1.18rem}
   .day-copy p,.day-facts dt{font-size:.9rem}
@@ -1189,7 +1196,7 @@ if(document.documentElement.classList.contains('has-ring')){(function(){
 
 })();
 </script>
-<script type="module" src="/lg3d/home-UJMIZTNF.js" onerror="lgRingFallback()"></script>
+<script type="module" src="/lg3d/home-P7B3YM2U.js" onerror="lgRingFallback()"></script>
 <script src="/brand-videos.js?v=20270101-scroll" defer></script>
 <script src="/cosa-facciamo.js?v=20270101-scroll" defer></script>
 <script src="/embla-carousel.umd.js?v=8.6.0" defer></script>
