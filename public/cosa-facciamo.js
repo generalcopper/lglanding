@@ -1,4 +1,4 @@
-// "Cosa facciamo": un solo movimento continuo fra i cinque contenuti.
+// "Cosa facciamo": contenuti in pagina su mobile, rotazione a lato del testo su desktop.
 (function () {
   'use strict';
   const stage = document.querySelector('.work-stage');
@@ -7,7 +7,8 @@
   const panels = Array.from(stage.querySelectorAll('.work-media'));
   const media = panels.map(el => el.querySelector('video'));
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
-  const mobile = matchMedia('(max-width:900px)');
+  const mobile = matchMedia('(max-width:900px), (pointer:coarse) and (max-height:550px)');
+  const playButton = document.getElementById('workPlay');
   const clamp = t => Math.max(0, Math.min(1, t));
   const smooth = t => t * t * (3 - 2 * t);
   const states = [];
@@ -15,12 +16,8 @@
   let sections = [];
 
   function measure() {
-    // Use the same stable viewport reference as the 58svh mobile text rows.
-    const rowHeight = mobile.matches && parseFloat(getComputedStyle(items[0]).minHeight);
-    const h = rowHeight ? rowHeight / .58 : document.documentElement.clientHeight;
     size = panels[0].clientHeight || 1;
-    const pin = stage.clientHeight;
-    line = mobile.matches ? pin + Math.max(48, Math.min(172, (h - pin) * .38)) : h / 2;
+    line = document.documentElement.clientHeight / 2;
     sections = items.map(el => {
       const r = el.getBoundingClientRect();
       return { top: r.top + scrollY, height: Math.max(1, r.height) };
@@ -60,7 +57,7 @@
   }
   function draw() {
     frame = 0;
-    if (!near || document.hidden) return;
+    if (mobile.matches || !near || document.hidden) return;
     if (dirty) measure();
     const at = cursor();
     const current = motion.matches ? Math.round(at) : at;
@@ -90,25 +87,69 @@
     states.length = 0;
     schedule();
   }
-  if (!('IntersectionObserver' in window) || !('ResizeObserver' in window)) {
-    near = true;
-    addEventListener('scroll', schedule, { passive: true });
-    addEventListener('resize', reset);
-    reset();
-    return;
+
+  // Let the browser scroll the illustrated articles. Only playback depends
+  // on visibility. A toolbar resize never changes the active illustration.
+  const ratios = new Map();
+  let observer, sizes;
+  function playInline() {
+    let best = -1, ratio = 0;
+    if (!motion.matches && !document.hidden) {
+      media.forEach((v, i) => {
+        const visible = ratios.get(v) || 0;
+        if (visible >= .12 && visible > ratio) { best = i; ratio = visible; }
+      });
+    }
+    if (playButton && best >= 0) playButton.style.gridRow = (best * 2 + 1) + ' / span 1';
+    media.forEach((v, i) => playback(v, i === best, i === best));
   }
-  const observer = new IntersectionObserver(entries => {
-    near = entries[entries.length - 1].isIntersecting;
-    if (near) reset(); else stop();
-  }, { rootMargin: '55% 0px' });
-  observer.observe(document.querySelector('.work'));
-  const sizes = new ResizeObserver(reset);
-  sizes.observe(stage);
-  items.forEach(el => sizes.observe(el));
-  addEventListener('scroll', schedule, { passive: true });
-  addEventListener('resize', reset, { passive: true });
-  addEventListener('pageshow', reset);
+  function layout() {
+    stop();
+    near = false;
+    ratios.clear();
+    observer?.disconnect();
+    sizes?.disconnect();
+    removeEventListener('scroll', schedule);
+    removeEventListener('resize', reset);
+    stage.classList.toggle('is-inline', mobile.matches);
+    if (mobile.matches) {
+      panels.forEach(el => {
+        el.style.removeProperty('visibility');
+        el.style.removeProperty('transform');
+      });
+      if (!('IntersectionObserver' in window)) return;
+      observer = new IntersectionObserver((entries, current) => {
+        if (current !== observer) return;
+        for (const entry of entries) ratios.set(entry.target, entry.isIntersecting ? entry.intersectionRatio : 0);
+        playInline();
+      }, { threshold: [0, .12, .5, .85] });
+      media.forEach(v => { if (v) observer.observe(v); });
+      return;
+    }
+    playButton?.style.removeProperty('grid-row');
+    near = true;
+    if ('IntersectionObserver' in window && 'ResizeObserver' in window) {
+      near = false;
+      observer = new IntersectionObserver((entries, current) => {
+        if (current !== observer) return;
+        near = entries[entries.length - 1].isIntersecting;
+        if (near) reset(); else stop();
+      }, { rootMargin: '55% 0px' });
+      observer.observe(document.querySelector('.work'));
+      sizes = new ResizeObserver(reset);
+      sizes.observe(stage);
+      items.forEach(el => sizes.observe(el));
+    }
+    addEventListener('scroll', schedule, { passive: true });
+    addEventListener('resize', reset, { passive: true });
+    reset();
+  }
+  function resume() { if (mobile.matches) playInline(); else reset(); }
+  addEventListener('pageshow', resume);
   addEventListener('pagehide', stop);
-  document.addEventListener('visibilitychange', () => document.hidden ? stop() : reset());
-  if (motion.addEventListener) motion.addEventListener('change', reset);
+  document.addEventListener('visibilitychange', () => document.hidden ? stop() : resume());
+  if (motion.addEventListener) motion.addEventListener('change', resume);
+  if (mobile.addEventListener) mobile.addEventListener('change', layout);
+  else mobile.addListener(layout);
+  layout();
 })();

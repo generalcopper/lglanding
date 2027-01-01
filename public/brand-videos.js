@@ -28,7 +28,7 @@
     var inRing = !state.work && isRing();
     if (inRing && video.closest('.card').classList.contains('is-far')) return false;
     var rect = (inRing ? surface : video).getBoundingClientRect();
-    var stage = inRing ? null : video.closest(state.work ? '.work-stage' : '.brand-stage');
+    var stage = inRing ? null : video.closest(state.work ? '.work-stage:not(.is-inline)' : '.brand-stage');
     var clip = stage ? stage.getBoundingClientRect() : rect;
     var width = Math.max(0, Math.min(rect.right, clip.right, window.innerWidth) - Math.max(rect.left, clip.left, 0));
     var height = Math.max(0, Math.min(rect.bottom, clip.bottom, window.innerHeight) - Math.max(rect.top, clip.top, 0));

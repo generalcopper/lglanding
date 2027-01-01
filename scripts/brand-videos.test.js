@@ -501,3 +501,67 @@ test('both clip sizes stream with an MP4 index at the start and no audio track',
     }
   }
 });
+
+test('mobile articles keep normal flow and play only the visible clip across direction and layout changes', () => {
+  const window = new Events(), document = new Events(), motion = new Events(), mobile = new Events();
+  mobile.matches = true;
+  motion.matches = false;
+  const clips = [null, ...[1, 2, 3].map(id => ({ id, dataset: {} })), null];
+  const panels = clips.map(clip => ({
+    querySelector: () => clip,
+    style: { transform: 'rotateX(40deg)', visibility: 'hidden', removeProperty(key) { delete this[key]; } }
+  }));
+  const stage = { querySelectorAll: () => panels, classList: { toggle() {} } };
+  const button = { style: { removeProperty() { delete this.gridRow; } } };
+  document.querySelector = () => stage;
+  document.querySelectorAll = () => panels;
+  document.getElementById = () => button;
+  const playing = new Set();
+  window.lgSetWorkVideo = (v, active) => active ? playing.add(v) : playing.delete(v);
+  const observers = [];
+  class Observer {
+    constructor(fn) { this.fn = fn; observers.push(this); }
+    observe() {}
+    disconnect() { this.disconnected = true; }
+    send(ratios) {
+      this.fn(ratios.map((ratio, i) => ({
+        target: clips[i + 1], isIntersecting: ratio > 0, intersectionRatio: ratio
+      })), this);
+    }
+  }
+  window.IntersectionObserver = window.ResizeObserver = Observer;
+  runInNewContext(readFileSync(join(__dirname, '../public/cosa-facciamo.js'), 'utf8'), {
+    window, document, IntersectionObserver: Observer, ResizeObserver: Observer,
+    matchMedia: query => query.includes('reduced-motion') ? motion : mobile,
+    addEventListener: window.addEventListener.bind(window),
+    removeEventListener: window.removeEventListener.bind(window)
+  });
+  assert.ok(panels.every(p => !p.style.transform && !p.style.visibility));
+  assert.ok(!window.events.get('scroll')?.size);
+  const io = observers[0];
+  io.send([1, 0, 0]);
+  assert.deepEqual([...playing], [clips[1]]);
+  assert.equal(button.style.gridRow, '3 / span 1');
+  io.send([0, .15, .95]);
+  assert.deepEqual([...playing], [clips[3]]);
+  assert.equal(button.style.gridRow, '7 / span 1');
+  io.send([0, .9, .15]);
+  assert.deepEqual([...playing], [clips[2]]);
+  document.hidden = true; document.emit('visibilitychange');
+  assert.equal(playing.size, 0);
+  document.hidden = false; document.emit('visibilitychange');
+  assert.deepEqual([...playing], [clips[2]]);
+  motion.matches = true; motion.emit('change');
+  assert.equal(playing.size, 0);
+  motion.matches = false; motion.emit('change');
+  mobile.matches = false; mobile.emit('change');
+  assert.ok(io.disconnected);
+  assert.equal(window.events.get('scroll').size, 1);
+  assert.equal(playing.size, 0);
+  mobile.matches = true; mobile.emit('change');
+  assert.equal(window.events.get('scroll').size, 0);
+  io.send([1, 0, 0]);
+  assert.equal(playing.size, 0, 'callbacks from a previous layout must be ignored');
+  observers.at(-1).send([1, 0, 0]);
+  assert.deepEqual([...playing], [clips[1]]);
+});

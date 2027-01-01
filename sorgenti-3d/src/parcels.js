@@ -117,10 +117,27 @@ export function createParcels({ canvas, track, reduced, onCount }) {
     if (done !== placed) { placed = done; onCount(done); }
   }
   resize();
-  const wake = scrollLoop({
+  // On a phone, use the actual scroll position even through rapid reversals.
+  // Never run the desktop easing loop and a touch redraw at the same time.
+  const touchLayout = matchMedia('(max-width:900px), (pointer:coarse) and (max-height:550px)');
+  const active = () => visible && !document.hidden;
+  const animate = scrollLoop({
     initial: progress(), progress, reduced, reducedPosition: 1,
-    canRun: () => visible && !document.hidden, paint: draw
+    canRun: () => !touchLayout.matches && active(), paint: draw
   });
+  let pending = 0;
+  function wake() {
+    if (!active()) return;
+    if (!touchLayout.matches) return animate();
+    if (pending) return;
+    pending = requestAnimationFrame(() => {
+      pending = 0;
+      if (!touchLayout.matches || !active()) return;
+      const at = progress();
+      if (at !== last) draw(at, 0);
+    });
+  }
+  touchLayout.addEventListener('change', wake);
   new IntersectionObserver(entries => {
     visible = entries[entries.length - 1].isIntersecting;
     wake();
